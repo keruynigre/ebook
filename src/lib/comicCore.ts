@@ -32,7 +32,7 @@ export type ComicCast = Record<string, string>;
 export type ArtMode = boolean | 'webtoon';
 
 const WEBTOON_STYLE =
-  'modern Korean webtoon and Chinese manhua panel, anime style, bold crisp black outlines, thick clean lineart, sharp cel shading with hard-edged shadows, high contrast, vivid saturated colors, glowing highlights, cinematic lighting, detailed background, full color, no text, no speech bubbles';
+  'ancient Chinese xianxia manhua panel, traditional hanfu robes and ancient architecture, anime style, very thick bold black ink outlines, heavy dark lineart around every figure, sharp cel shading with hard-edged black shadows, high contrast, vivid saturated colors, glowing highlights, cinematic lighting, detailed background, full color, no modern clothing, no suits, no ties, no text, no speech bubbles';
 
 /** Wuxia manhua look: black-and-white ink with screentones, full colour, or modern webtoon. */
 export function comicStyle(color: ArtMode): string {
@@ -219,7 +219,7 @@ FAITHFULNESS (most important, above every other rule): the picture shows exactly
 Pick paragraphs with something visible happening (an attack, an arrival, a crowd reacting, a technique, an injury, a council), not lines where someone only talks or thinks.
 "scene": 50 to 90 English words in plain sentences, in this order:
 1. Camera: wide shot for groups, battles, arrivals and big places; medium shot for two or three people; close-up only for a single strong reaction; low or high angle when it adds power.
-2. Who is visible: how many people, and for each (or each group) gender, rough age (young man, old man with white beard...), clothing and position in the frame.
+2. Who is visible: how many people, and for each (or each group) gender, rough age (young man, old man with white beard...), clothing (always ancient Chinese: robes, hanfu, armor, never modern clothes) and position in the frame.
 3. What they are doing right now, as in the text, and their expressions.
 4. Space: turn every distance, height and position in the text into composition. People far apart ("seventy feet apart", "across the square") are small figures on opposite sides of an extreme wide shot with empty space between them, never side by side. People in the sky float high above the ground, seen from below with the crowd's heads in the foreground, never standing on the ground. Someone on a wall, cliff or stage is above the others. Keep who faces whom.
 5. The place, time and light.
