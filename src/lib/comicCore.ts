@@ -32,7 +32,7 @@ export type ComicCast = Record<string, string>;
 export type ArtMode = boolean | 'webtoon';
 
 const WEBTOON_STYLE =
-  'modern Chinese donghua manhua illustration, anime style, glossy digital painting, smooth soft gradients, thin clean lineart, luminous glowing light, cinematic lighting, atmospheric depth, detailed background, full color, no text, no speech bubbles'
+  'modern Korean webtoon and Chinese manhua panel, anime style, bold crisp black outlines, thick clean lineart, sharp cel shading with hard-edged shadows, high contrast, vivid saturated colors, glowing highlights, cinematic lighting, detailed background, full color, no text, no speech bubbles';
 
 /** Wuxia manhua look: black-and-white ink with screentones, full colour, or modern webtoon. */
 export function comicStyle(color: ArtMode): string {
