@@ -748,3 +748,18 @@ async function test(name: string, fn: () => unknown | Promise<unknown>) {
   assert.ok(comicSystem([4, 6], true).includes('FAITHFULNESS'));
   console.log('ok webtoon');
 }
+
+// ---- ComfyUI ------------------------------------------------------------------------
+import { comfyOutput, comfySize, comfyWorkflow, pickCheckpoint, positiveOnly } from '../src/lib/comfyCore';
+{
+  assert.deepEqual(comfySize({ width: 576, height: 768 }), { width: 896, height: 1152 });
+  assert.equal(pickCheckpoint(['sd_xl_refiner_1.0.safetensors', 'Illustrious-XL-v2.0.safetensors']), 'Illustrious-XL-v2.0.safetensors');
+  assert.equal(positiveOnly('ancient robes, full color, no modern clothing, no suits, no text, detailed'), 'ancient robes, full color, detailed');
+  const wf: any = comfyWorkflow('a.safetensors', 'two old men, no text', { width: 768, height: 1024 }, 7);
+  assert.equal(wf['3'].inputs.seed, 7);
+  assert.ok(wf['6'].inputs.text.includes('two old men') && !wf['6'].inputs.text.includes('no text'));
+  assert.deepEqual(comfyOutput({ x: { outputs: { '9': { images: [{ filename: 'e.png', subfolder: '', type: 'output' }] } } } }, 'x'), { filename: 'e.png', subfolder: '', type: 'output' });
+  assert.equal(comfyOutput({}, 'x'), null);
+  assert.equal(comfyOutput({ x: { status: { status_str: 'error' }, outputs: {} } }, 'x'), 'error');
+  console.log('ok comfyui');
+}
