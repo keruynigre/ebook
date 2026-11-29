@@ -761,5 +761,6 @@ import { comfyOutput, comfySize, comfyWorkflow, pickCheckpoint, positiveOnly } f
   assert.deepEqual(comfyOutput({ x: { outputs: { '9': { images: [{ filename: 'e.png', subfolder: '', type: 'output' }] } } } }, 'x'), { filename: 'e.png', subfolder: '', type: 'output' });
   assert.equal(comfyOutput({}, 'x'), null);
   assert.equal(comfyOutput({ x: { status: { status_str: 'error' }, outputs: {} } }, 'x'), 'error');
+  assert.equal(positiveOnly('robes. Two men float. no text, no letters, no captions'), 'robes. Two men float.');
   console.log('ok comfyui');
 }

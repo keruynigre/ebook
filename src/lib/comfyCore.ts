@@ -61,8 +61,10 @@ export function comfyOutput(history: any, promptId: string): { filename: string;
 /** SDXL reads "no suits" as "suits": drop the "no …" parts (the negative prompt covers them). */
 export function positiveOnly(prompt: string): string {
   return prompt
-    .replace(/(^|,)\s*no [^,.]*/gi, '$1')
+    .replace(/(^|[,.])\s*no [^,.]*/gi, '$1')
     .replace(/\s*,(\s*,)+/g, ',')
+    .replace(/\.\s*,/g, '.')
+    .replace(/\.(\s*\.)+/g, '.')
     .replace(/^\s*,\s*|\s*,\s*$/g, '')
     .trim();
 }
