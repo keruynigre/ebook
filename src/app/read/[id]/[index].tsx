@@ -641,6 +641,16 @@ export default function Reader() {
           }}
           contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 16 + BAR_H, paddingBottom: 28 }}
         >
+          {i > 0 && (
+            <Button
+              small
+              title="‹ Önceki bölüm"
+              variant="secondary"
+              onPress={() => go(i - 1)}
+              disabled={!has(i - 1)}
+              style={{ alignSelf: 'flex-start', marginBottom: 12 }}
+            />
+          )}
           <Text
             style={[
               { color: theme.text, fontSize: settings.fontSize + 5, marginBottom: 18, lineHeight: (settings.fontSize + 5) * 1.3 },
