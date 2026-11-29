@@ -4,11 +4,14 @@ import { Alert, Linking, Pressable, Switch, Text, TextInput, View } from 'react-
 
 import { listAccounts } from '../lib/cloudflare';
 import { normalizeBase, testLocal } from '../lib/localImage';
-import { chooseStyleImage, clearStyleImage, MAX_STYLE, removeStyleImage, resetCharacterCards, styleParts } from '../lib/comic';
+import { chooseStyleImage, clearStyleImage, drawAhead, MAX_STYLE, removeStyleImage, resetCharacterCards, styleParts } from '../lib/comic';
 import { chapterCost, COMIC_COUNTS, panelRange, type ComicQuality } from '../lib/comicCore';
+import { allBooks } from '../lib/library';
 import { setCfToken, setSettings, useSettings } from '../lib/settings';
 import { colors } from '../lib/theme';
 import { Button, Card, ui } from './ui';
+
+const AHEAD = [0, 5, 10, 20, 50];
 
 const TOKEN_PAGE = 'https://dash.cloudflare.com/profile/api-tokens';
 
@@ -90,6 +93,21 @@ export function CloudflareCard() {
     await setCfToken(null);
     setSettings({ cfAccountId: '' });
     setNote('Cloudflare anahtarı silindi.');
+  };
+
+  const drawNow = () => {
+    const book = allBooks()
+      .filter((b) => b.progress)
+      .sort((a, b) => (b.progress?.updatedAt ?? 0) - (a.progress?.updatedAt ?? 0))[0];
+    if (!book?.progress) {
+      Alert.alert('Önce bir kitap okumaya başla.');
+      return;
+    }
+    const n = drawAhead(book.id, book.progress.index, settings.comicAhead || 10);
+    Alert.alert(
+      book.title,
+      n ? `${book.progress.index + 2}. bölümden itibaren ${n} bölüm çizim sırasına alındı. Uygulama açık ve bilgisayar açık kalmalı.` : 'Sonraki bölümlerin resimleri zaten hazır (ya da bölümler henüz indirilmemiş).',
+    );
   };
 
   return (
@@ -244,6 +262,27 @@ export function CloudflareCard() {
           : `Ücretsiz günlük hakla yaklaşık ${Math.floor(10_000 / chapterCost(settings.comicQuality, settings.comicCount ?? 0))} bölüm çizilir (yeni karakterlerin kartları da biraz harcar).`}{' '}
         Önceden resimleri seçilmiş bölümler değişmez; resme basılı tutup “Bölümün resimlerini baştan seç” diyebilirsin.
       </Text>
+
+      {local && (
+        <>
+          <Text style={[ui.text, { marginTop: 6 }]}>Önceden çiz</Text>
+          <View style={[ui.row, { flexWrap: 'wrap' }]}>
+            {AHEAD.map((n) => (
+              <Button
+                key={n}
+                small
+                title={n === 0 ? 'Kapalı' : `${n} bölüm`}
+                variant={(settings.comicAhead ?? 10) === n ? 'primary' : 'secondary'}
+                onPress={() => setSettings({ comicAhead: n })}
+              />
+            ))}
+          </View>
+          <Text style={ui.muted}>
+            Bilgisayar açıkken okuduğun yerden sonraki bu kadar bölümün resimleri de çizilir; bilgisayar kapalıyken onları resimleriyle okursun. Okurken kendiliğinden olur; “Şimdi çiz” ile okumadan da başlatabilirsin (uygulama açık kalmalı).
+          </Text>
+          <Button small title={`Şimdi çiz (son okunan kitap, ${settings.comicAhead || 10} bölüm)`} onPress={drawNow} />
+        </>
+      )}
 
       <Text style={[ui.text, { marginTop: 6 }]}>Tarz görselleri</Text>
       <Text style={ui.muted}>

@@ -322,6 +322,35 @@ export function ensureComic(bookId: string, index: number) {
   if (!working) run().catch(() => undefined);
 }
 
+/**
+ * Queues the chapters after `from` (up to `count`, downloaded ones only) that do not have all their
+ * pictures yet, so they can be read with pictures while the computer is off. Returns how many.
+ */
+export function drawAhead(bookId: string, from: number, count: number): number {
+  const book = getBook(bookId);
+  if (!book || count <= 0) return 0;
+  let n = 0;
+  for (let i = from + 1; i <= from + count; i++) {
+    if (!book.downloaded.includes(i) || chapterComplete(bookId, i)) continue;
+    ensureComic(bookId, i);
+    n++;
+  }
+  return n;
+}
+
+/** Whether the chapter already has its script and every picture of it. */
+function chapterComplete(bookId: string, index: number): boolean {
+  const f = scriptFile(bookId, index);
+  if (!f.exists) return false;
+  try {
+    const sc = JSON.parse(f.textSync());
+    const total = Array.isArray(sc?.panels) ? sc.panels.length : 0;
+    return total > 0 && Array.from({ length: total }, (_, p) => panelFile(bookId, index, p).exists).every(Boolean);
+  } catch {
+    return false;
+  }
+}
+
 export function stopComics() {
   stopFlag = true;
 }
@@ -337,7 +366,7 @@ async function run() {
       );
       // After a hard stop (no allowance, bad key) the rest would fail the same way.
       const j = jobs.get(jobKey(next.bookId, next.index));
-      if (j?.error && /hakkı doldu|kabul edilmedi|anahtar|Durduruldu/i.test(j.error)) {
+      if (j?.error && /hakkı doldu|kabul edilmedi|anahtar|Durduruldu|ulaşılamadı|model(i)? (yüklü değil|yok)/i.test(j.error)) {
         for (const q of queue.splice(0)) setJob(q.bookId, q.index, { running: false, done: 0, total: 0, message: '', error: j.error });
       }
     }

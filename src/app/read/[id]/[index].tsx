@@ -24,13 +24,13 @@ import { InlinePicture } from '../../../components/InlinePicture';
 import { ReaderParagraph, type WordTap } from '../../../components/ReaderParagraph';
 import { Button, ProgressBar } from '../../../components/ui';
 import { WordBubble, type BubbleTarget } from '../../../components/WordBubble';
-import { ensureComic, loadComicScript, panelFile, redoChapter, redrawPanel, stopComics, useComicJob, useComicVersion, type ComicScript } from '../../../lib/comic';
+import { drawAhead, ensureComic, loadComicScript, panelFile, redoChapter, redrawPanel, stopComics, useComicJob, useComicVersion, type ComicScript } from '../../../lib/comic';
 import { panelSlots } from '../../../lib/comicCore';
 import { startDownload, useDownload } from '../../../lib/downloads';
 import { chapterPosition, getBook, saveProgress, useBook } from '../../../lib/library';
 import { autoFillNotebook } from '../../../lib/notebook';
 import { READER_FONTS, type ReaderFont } from '../../../lib/fonts';
-import { READER_THEMES, setSettings, useSettings, type ReaderTheme } from '../../../lib/settings';
+import { getSettings, READER_THEMES, setSettings, useSettings, type ReaderTheme } from '../../../lib/settings';
 import { countWords, FINISHED_AT, formatCount } from '../../../lib/readStats';
 import { loadChapter, loadTranslation } from '../../../lib/storage';
 import { colors } from '../../../lib/theme';
@@ -209,6 +209,8 @@ export default function Reader() {
     // Start after a short stay, so flipping through chapters does not spend the drawing allowance.
     const t = setTimeout(() => {
       if (getBook(id)?.downloaded.includes(i)) ensureComic(id, i);
+      // Computer drawing: also the next chapters, to read them with pictures when the computer is off.
+      if (getSettings().imageSource === 'local') drawAhead(id, i, getSettings().comicAhead ?? 10);
     }, 3_000);
     return () => clearTimeout(t);
   }, [id, i, illustrate]);

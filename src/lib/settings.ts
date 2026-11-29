@@ -58,6 +58,8 @@ export interface ReaderSettings {
   comicQuality: ComicQuality;
   /** Pictures per chapter; 0 = as the quality preset suggests. */
   comicCount: number;
+  /** Chapters drawn ahead of the reading point while the computer is on (computer drawing only). */
+  comicAhead: number;
   /** Whether an art style picture was chosen for the comic (saved as comic-style.jpg). */
   comicStyleRef: boolean;
   /** Changes whenever a new style picture is chosen, so character cards are drawn again in the new style. */
@@ -99,6 +101,7 @@ const DEFAULTS: ReaderSettings = {
   illustrate: false,
   comicQuality: 'balanced',
   comicCount: 0,
+  comicAhead: 10,
   comicStyleRef: false,
   comicStyleVersion: 0,
 };
