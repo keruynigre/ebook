@@ -1,3 +1,4 @@
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 /**
  * Pictures inside the text of a chapter: Gemini picks the key moments (mostly the
  * important characters' dialogue) and the paragraph each belongs under,
@@ -358,6 +359,8 @@ export function stopComics() {
 async function run() {
   working = true;
   stopFlag = false;
+  // Keep the screen on while drawing: Android stops the app soon after the screen goes off.
+  activateKeepAwakeAsync('comics').catch(() => undefined);
   try {
     while (queue.length) {
       const next = queue.shift()!;
@@ -371,6 +374,7 @@ async function run() {
       }
     }
   } finally {
+    deactivateKeepAwake('comics').catch(() => undefined);
     working = false;
   }
 }
