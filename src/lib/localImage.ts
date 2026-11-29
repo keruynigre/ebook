@@ -8,8 +8,40 @@ import { CloudflareError } from './cloudflare';
 import { multipartBody } from './multipart';
 import { fetchWithTimeout } from './text';
 
-/** The model Unsloth shows in its example; with "switch model on request" on, Unsloth loads it by itself. */
-export const LOCAL_MODEL = 'unsloth/FLUX.2-klein-4B-GGUF';
+/** Fallback image model name when the server lists none. */
+export const LOCAL_MODEL = 'unsloth/Qwen-Image-2.1-Turbo-GGUF';
+
+/** Picks the image model from the server's list: Qwen-Image first, then any other image model. */
+export function pickImageModel(ids: string[]): string | undefined {
+  return (
+    ids.find((m) => /qwen-image/i.test(m) && !/edit/i.test(m)) ??
+    ids.find((m) => /image|flux|sdxl|hidream|diffusion/i.test(m))
+  );
+}
+
+const modelOf = new Map<string, string>();
+async function imageModel(base: string, key: string): Promise<string> {
+  const known = modelOf.get(base);
+  if (known) return known;
+  let ids: string[] = [];
+  try {
+    const r = await call(base, key, '/v1/models', { method: 'GET' });
+    ids = (Array.isArray(r?.data) ? r.data : []).map((m: any) => String(m?.id ?? '')).filter(Boolean);
+  } catch {
+    ids = [];
+  }
+  const m = pickImageModel(ids) ?? LOCAL_MODEL;
+  modelOf.set(base, m);
+  return m;
+}
+
+/** Without reference pictures the "image 0 / image 1" instructions only confuse the model. */
+export function dropRefText(prompt: string): string {
+  return prompt
+    .replace(/Draw in the art style of image \d+ \([^)]*\)[,.]?\s*/gi, '')
+    .replace(/image \d+ is [^:]+: keep exactly the same face, hairstyle and clothing[,.]?\s*/gi, '')
+    .trim();
+}
 const TIMEOUT = 300_000;
 
 /** "192.168.1.20:8888" → "http://192.168.1.20:8888" (no trailing slash, no /v1). */
@@ -77,10 +109,11 @@ export async function drawLocal(
 ): Promise<string> {
   const base = normalizeBase(baseUrl);
   const sz = `${size.width}x${size.height}`;
+  const model = await imageModel(base, key);
   if (refs.length && !noEdits.has(base)) {
     // OpenAI's edits form: the reference pictures go as image[] parts.
     const fields: [string, string][] = [
-      ['model', LOCAL_MODEL],
+      ['model', model],
       ['prompt', prompt],
       ['size', sz],
       ['response_format', 'b64_json'],
@@ -100,7 +133,7 @@ export async function drawLocal(
       noEdits.add(base);
     }
   }
-  const json: Record<string, unknown> = { model: LOCAL_MODEL, prompt, size: sz, response_format: 'b64_json', n: 1 };
+  const json: Record<string, unknown> = { model, prompt: refs.length ? dropRefText(prompt) : prompt, size: sz, response_format: 'b64_json', n: 1 };
   if (seed !== undefined) json.seed = seed;
   return imageOf(
     await call(base, key, '/v1/images/generations', { method: 'POST', body: JSON.stringify(json), headers: { 'Content-Type': 'application/json' } }),
@@ -110,7 +143,9 @@ export async function drawLocal(
 /** Quick check from the settings screen: is the server there and does it accept the key? */
 export async function testLocal(baseUrl: string, key: string): Promise<string> {
   const base = normalizeBase(baseUrl);
+  modelOf.delete(base);
   const r = await call(base, key, '/v1/models', { method: 'GET' });
-  const n = Array.isArray(r?.data) ? r.data.length : 0;
-  return n ? `Bağlandı. Unsloth'ta ${n} model görünüyor.` : 'Bağlandı.';
+  const ids: string[] = (Array.isArray(r?.data) ? r.data : []).map((m: any) => String(m?.id ?? '')).filter(Boolean);
+  const m = pickImageModel(ids);
+  return m ? `Bağlandı. Çizimde kullanılacak model: ${m}` : `Bağlandı, ama listede resim modeli görünmüyor (${ids.length} model). Unsloth'ta Qwen-Image modelini yükleyin.`;
 }
