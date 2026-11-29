@@ -108,7 +108,10 @@ export function CloudflareCard() {
       {local ? (
         <View style={{ gap: 8 }}>
           <Text style={ui.muted}>
-            Bilgisayardaki Unsloth ya da ComfyUI çizer; sınır yok, yalnızca bilgisayar açık ve telefon aynı Wi-Fi’da olmalı. Uygulama hangisi olduğunu kendisi anlar.{'\n'}Unsloth: Ayarlar → Uzak ve LAN’da ağdan erişimi açın, orada yazan adresi (ör. http://192.168.1.20:8888) buraya yazın; Ayarlar → API’de anahtar oluşturup yapıştırın (anahtarsızsa boş bırakın).{'\n'}ComfyUI: “--listen 0.0.0.0” ile başlatın, adres http://bilgisayarın-IP’si:8188 olur; anahtar gerekmez. Model (ör. Illustrious-XL) ComfyUI/models/checkpoints klasöründe olmalı.
+            Bilgisayardaki Unsloth çizer; sınır yok, yalnızca bilgisayar açık ve telefon aynı Wi-Fi’da olmalı.{'\n'}1. Unsloth →
+            Ayarlar → Uzak ve LAN: ağdan erişimi açın, orada yazan adresi (ör. http://192.168.1.20:8888) buraya yazın.{'\n'}2.
+            Ayarlar → API: bir anahtar oluşturup yapıştırın (anahtarsız erişimi açtıysanız boş bırakın).{'\n'}3. Ayarlar → API:
+            “Görüntü ve video modelini isteğe göre değiştir”i açın ya da Görseller sayfasında FLUX.2 klein modelini yükleyin.
           </Text>
           <TextInput
             value={url}
@@ -123,7 +126,7 @@ export function CloudflareCard() {
           <TextInput
             value={key}
             onChangeText={setKey}
-            placeholder="Unsloth API anahtarı (sk-unsloth-…); ComfyUI ya da anahtarsızsa boş"
+            placeholder="Unsloth API anahtarı (sk-unsloth-…), anahtarsızsa boş"
             placeholderTextColor={colors.muted}
             autoCapitalize="none"
             autoCorrect={false}

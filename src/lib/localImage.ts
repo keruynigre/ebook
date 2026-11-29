@@ -2,9 +2,7 @@
  * Drawing on the person's own computer: Unsloth Studio (or any server with the
  * OpenAI images API) on the same Wi-Fi, e.g. http://192.168.1.20:8888.
  */
-import { File, Paths } from 'expo-file-system';
-
-import { comfyOutput, comfyWorkflow, pickCheckpoint } from './comfyCore';
+import { File } from 'expo-file-system';
 
 import { CloudflareError } from './cloudflare';
 import { multipartBody } from './multipart';
@@ -78,8 +76,6 @@ export async function drawLocal(
   seed?: number,
 ): Promise<string> {
   const base = normalizeBase(baseUrl);
-  // ComfyUI (Illustrious-XL and other SDXL models): its own API, text only.
-  if (await isComfy(base)) return drawComfy(base, prompt, size, seed);
   const sz = `${size.width}x${size.height}`;
   if (refs.length && !noEdits.has(base)) {
     // OpenAI's edits form: the reference pictures go as image[] parts.
@@ -114,106 +110,7 @@ export async function drawLocal(
 /** Quick check from the settings screen: is the server there and does it accept the key? */
 export async function testLocal(baseUrl: string, key: string): Promise<string> {
   const base = normalizeBase(baseUrl);
-  comfyBases.delete(base);
-  if (await isComfy(base)) {
-    const ckpt = await comfyCheckpoint(base, true);
-    return ckpt ? `Bağlandı: ComfyUI. Çizimde kullanılacak model: ${ckpt}` : 'Bağlandı: ComfyUI, ama models/checkpoints klasöründe model yok.';
-  }
   const r = await call(base, key, '/v1/models', { method: 'GET' });
   const n = Array.isArray(r?.data) ? r.data.length : 0;
   return n ? `Bağlandı. Unsloth'ta ${n} model görünüyor.` : 'Bağlandı.';
-}
-
-// ---- ComfyUI -------------------------------------------------------------------------
-
-/** Address → whether it is ComfyUI (checked once per address). */
-const comfyBases = new Map<string, boolean>();
-const comfyCkpt = new Map<string, string>();
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function isComfy(base: string): Promise<boolean> {
-  const known = comfyBases.get(base);
-  if (known !== undefined) return known;
-  let yes = false;
-  try {
-    const { res, body } = await fetchWithTimeout(`${base}/system_stats`, {}, 8_000, (r) => r.text());
-    yes = res.ok && /comfyui|"devices"/i.test(body);
-  } catch {
-    // Not reachable now: decide on the next try.
-    return false;
-  }
-  comfyBases.set(base, yes);
-  return yes;
-}
-
-async function comfyJson(base: string, path: string, init: RequestInit = {}, ms = 30_000): Promise<any> {
-  let res: Response;
-  let text: string;
-  try {
-    ({ res, body: text } = await fetchWithTimeout(`${base}${path}`, init, ms, (r) => r.text()));
-  } catch (e) {
-    throw new CloudflareError(
-      `Bilgisayara ulaşılamadı (${(e as Error).message}). Bilgisayar açık mı, ComfyUI “--listen 0.0.0.0” ile çalışıyor mu, telefon aynı Wi-Fi'da mı, IP değişti mi?`,
-      'auth',
-    );
-  }
-  let body: any = null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    body = null;
-  }
-  if (res.ok) return body;
-  const nodeErr = body?.node_errors ? Object.values(body.node_errors as Record<string, any>)[0]?.errors?.[0]?.message : '';
-  const message = String(nodeErr || body?.error?.message || text.slice(0, 200) || `HTTP ${res.status}`);
-  throw new CloudflareError(`ComfyUI hata verdi: ${message}`, res.status >= 500 ? 'busy' : 'other');
-}
-
-async function comfyCheckpoint(base: string, fresh = false): Promise<string | undefined> {
-  if (!fresh && comfyCkpt.has(base)) return comfyCkpt.get(base);
-  let names: string[] = [];
-  try {
-    const r = await comfyJson(base, '/models/checkpoints');
-    if (Array.isArray(r)) names = r.filter((x) => typeof x === 'string');
-  } catch {
-    names = [];
-  }
-  if (!names.length) {
-    const r = await comfyJson(base, '/object_info/CheckpointLoaderSimple');
-    const list = r?.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0];
-    if (Array.isArray(list)) names = list.filter((x: unknown) => typeof x === 'string');
-  }
-  const ckpt = pickCheckpoint(names);
-  if (ckpt) comfyCkpt.set(base, ckpt);
-  return ckpt;
-}
-
-async function drawComfy(base: string, prompt: string, size: { width: number; height: number }, seed?: number): Promise<string> {
-  const ckpt = await comfyCheckpoint(base);
-  if (!ckpt) throw new CloudflareError('ComfyUI’da model yok: Illustrious-XL dosyasını ComfyUI/models/checkpoints klasörüne koyun.', 'auth');
-  const s = seed ?? Math.floor(Math.random() * 2_147_483_647);
-  const queued = await comfyJson(base, '/prompt', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: comfyWorkflow(ckpt, prompt, size, s), client_id: 'ebook' }),
-  });
-  const id = String(queued?.prompt_id ?? '');
-  if (!id) throw new CloudflareError('ComfyUI çizim isteğini almadı.', 'other');
-  const until = Date.now() + TIMEOUT;
-  for (;;) {
-    await sleep(2_000);
-    const out = comfyOutput(await comfyJson(base, `/history/${encodeURIComponent(id)}`), id);
-    if (out === 'error') throw new CloudflareError('ComfyUI çizerken hata verdi (bilgisayardaki ComfyUI penceresine bakın).', 'other');
-    if (out) {
-      const q = `filename=${encodeURIComponent(out.filename)}&subfolder=${encodeURIComponent(out.subfolder)}&type=${encodeURIComponent(out.type)}`;
-      const tmp = new File(Paths.cache, `comfy-${id}.png`);
-      const file = await File.downloadFileAsync(`${base}/view?${q}`, tmp, { idempotent: true });
-      try {
-        return await file.base64();
-      } finally {
-        if (file.exists) file.delete();
-      }
-    }
-    if (Date.now() > until) throw new CloudflareError('ComfyUI 5 dakikada çizemedi.', 'busy');
-  }
 }
