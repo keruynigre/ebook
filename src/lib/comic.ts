@@ -10,7 +10,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as jpeg from 'jpeg-js';
 import { useSyncExternalStore } from 'react';
 
-import { CloudflareError, drawImage, drawWithRefs } from './cloudflare';
+import { CloudflareError } from './cloudflare';
 import { drawLocal } from './localImage';
 import {
   COMIC_HINT,
@@ -33,7 +33,7 @@ import { allBooks, getBook } from './library';
 import { ModelPool } from './modelPool';
 import { refreshModelList } from './models';
 import { loadNotebook } from './notebook';
-import { getCfToken, getGeminiKey, getSettings, setSettings } from './settings';
+import { getGeminiKey, getSettings, setSettings } from './settings';
 import { bookDir, comicCardsDir, comicCastFile, comicDir, loadChapter } from './storage';
 
 /** Where pictures are drawn: Cloudflare, or the person's own computer (Unsloth). */
@@ -45,23 +45,13 @@ export interface Drawer {
 
 export async function getDrawer(): Promise<Drawer> {
   const settings = getSettings();
-  if (settings.imageSource === 'local') {
-    const url = settings.localImageUrl ?? '';
-    if (!url.trim()) throw new Error('Önce Ayarlar’dan bilgisayarın adresini girin.');
-    const key = settings.localImageKey ?? '';
-    return {
-      local: true,
-      withRefs: (prompt, refs, size, seed) => drawLocal(url, key, prompt, refs, size, seed),
-      plain: (prompt, seed) => drawLocal(url, key, prompt, [], { width: 1024, height: 768 }, seed),
-    };
-  }
-  const token = await getCfToken();
-  const account = settings.cfAccountId;
-  if (!token || !account) throw new Error('Önce Ayarlar’dan Cloudflare anahtarını girin.');
+  const url = settings.localImageUrl ?? '';
+  if (!url.trim()) throw new Error('Önce Ayarlar’dan bilgisayarın adresini girin.');
+  const key = settings.localImageKey ?? '';
   return {
-    local: false,
-    withRefs: (prompt, refs, size, seed) => drawWithRefs(token, account, prompt, refs, size, seed),
-    plain: (prompt, seed) => drawImage(token, account, prompt, seed),
+    local: true,
+    withRefs: (prompt, refs, size, seed) => drawLocal(url, key, prompt, refs, size, seed),
+    plain: (prompt, seed) => drawLocal(url, key, prompt, [], { width: 1024, height: 768 }, seed),
   };
 }
 

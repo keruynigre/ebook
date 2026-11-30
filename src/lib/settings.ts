@@ -93,7 +93,7 @@ const DEFAULTS: ReaderSettings = {
   skippedUpdate: '',
   cfAccountId: '',
   hasCfToken: false,
-  imageSource: 'cloudflare',
+  imageSource: 'local',
   localImageUrl: '',
   localImageKey: '',
   comicColor: false,

@@ -191,7 +191,7 @@ export default function Reader() {
   // Pictures of the key moments, inside the text (setting "illustrate", 🖼 in the top bar).
   const drawReady =
     settings.hasGeminiKey &&
-    (settings.imageSource === 'local' ? !!settings.localImageUrl?.trim() : settings.hasCfToken && !!settings.cfAccountId);
+    !!settings.localImageUrl?.trim();
   const illustrate = settings.illustrate && drawReady;
   const comicJob = useComicJob(id, i);
   const comicV = useComicVersion();
@@ -210,7 +210,7 @@ export default function Reader() {
     const t = setTimeout(() => {
       if (getBook(id)?.downloaded.includes(i)) ensureComic(id, i);
       // Computer drawing: also the next chapters, to read them with pictures when the computer is off.
-      if (getSettings().imageSource === 'local') drawAhead(id, i, getSettings().comicAhead ?? 10);
+      drawAhead(id, i, getSettings().comicAhead ?? 10);
     }, 3_000);
     return () => clearTimeout(t);
   }, [id, i, illustrate]);
@@ -223,7 +223,7 @@ export default function Reader() {
   }, [illustrate, comicJob, id, i]);
   const toggleIllustrate = () => {
     if (!drawReady) {
-      Alert.alert('Resimler için anahtar gerekli', 'Bölümün önemli anlarına resim eklemek için Ayarlar’dan Gemini anahtarını ve çizim kaynağını (Cloudflare ya da bilgisayarın) girin.', [
+      Alert.alert('Resimler için anahtar gerekli', 'Bölümün önemli anlarına resim eklemek için Ayarlar’dan Gemini anahtarını ve bilgisayarının adresini girin.', [
         { text: 'Vazgeç', style: 'cancel' },
         { text: 'Ayarlara git', onPress: () => router.push('/settings') },
       ]);

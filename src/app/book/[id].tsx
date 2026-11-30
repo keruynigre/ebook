@@ -131,7 +131,7 @@ export default function BookScreen() {
     Alert.alert(
       cover ? 'Kapak yeniden çizilsin mi?' : 'Kapak çizilsin mi?',
       (coverJob?.error ? `Son deneme başarısız: ${coverJob.error}\n\n` : '') +
-        'Gemini kitabın konusuna göre bir kapak tarif eder, resimleri çizen kaynak (Cloudflare ya da bilgisayarınız) çizer.',
+        'Gemini kitabın konusuna göre bir kapak tarif eder, bilgisayarınızdaki resim modeli çizer.',
       [
         { text: 'Vazgeç', style: 'cancel' },
         { text: 'Çiz', onPress: () => drawBookCover(book.id) },
