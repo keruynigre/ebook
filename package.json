@@ -1,6 +1,6 @@
 {
   "name": "ebook",
-  "version": "1.0.57",
+  "version": "1.0.58",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/atkinson-hyperlegible": "^0.4.1",

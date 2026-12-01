@@ -13,9 +13,13 @@ export const LOCAL_MODEL = 'unsloth/Qwen-Image-2.1-Turbo-GGUF';
 
 /** Picks the image model from the server's list: Qwen-Image first, then any other image model. */
 export function pickImageModel(ids: string[]): string | undefined {
+  // The list holds every model Unsloth knows, not only the loaded one: prefer the small GGUF
+  // builds that fit an 8 GB card (FP8 / full versions fail or try to load something huge).
+  const qwen = ids.filter((m) => /qwen-image/i.test(m) && !/edit/i.test(m));
   return (
-    ids.find((m) => /qwen-image/i.test(m) && !/edit/i.test(m)) ??
-    ids.find((m) => /image|flux|sdxl|hidream|diffusion/i.test(m))
+    qwen.find((m) => /turbo/i.test(m) && /gguf/i.test(m)) ??
+    qwen.find((m) => /gguf/i.test(m)) ??
+    ids.find((m) => /gguf/i.test(m) && /image|flux/i.test(m))
   );
 }
 
