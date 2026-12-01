@@ -40,7 +40,7 @@ import { bookDir, comicCardsDir, comicCastFile, comicDir, loadChapter } from './
 export interface Drawer {
   local: boolean;
   withRefs(prompt: string, refs: string[], size: { width: number; height: number }, seed?: number): Promise<string>;
-  plain(prompt: string, seed?: number): Promise<string>;
+  plain(prompt: string, size: { width: number; height: number }, seed?: number): Promise<string>;
 }
 
 export async function getDrawer(): Promise<Drawer> {
@@ -51,7 +51,7 @@ export async function getDrawer(): Promise<Drawer> {
   return {
     local: true,
     withRefs: (prompt, refs, size, seed) => drawLocal(url, key, prompt, refs, size, seed),
-    plain: (prompt, seed) => drawLocal(url, key, prompt, [], { width: 1024, height: 768 }, seed),
+    plain: (prompt, size, seed) => drawLocal(url, key, prompt, [], size, seed),
   };
 }
 
@@ -482,7 +482,8 @@ async function drawChapter(bookId: string, index: number) {
           );
         } else {
           // Last resort: the older text-only model.
-          image = await drawer.plain(panelPrompt(panel, cast, color), seed);
+          // Text only, same size as the other pictures (tall for the modern look).
+          image = await drawer.plain(panelPrompt(panel, cast, color), webtoon ? { width: quality.height, height: quality.width } : { width: quality.width, height: quality.height }, seed);
         }
         await panelFile(bookId, index, p).write(image, { encoding: 'base64' });
         break;
