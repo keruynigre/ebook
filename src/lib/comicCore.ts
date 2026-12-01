@@ -32,7 +32,7 @@ export type ComicCast = Record<string, string>;
 export type ArtMode = boolean | 'webtoon';
 
 const WEBTOON_STYLE =
-  'ancient Chinese xianxia manhua panel, traditional hanfu robes and ancient architecture, anime style, very thick bold black ink outlines, heavy dark lineart around every figure, sharp cel shading with hard-edged black shadows, high contrast, vivid saturated colors, glowing highlights, cinematic lighting, detailed background, every person with a distinct individual face, varied ages and features, full color, no modern clothing, no suits, no ties, no text, no speech bubbles';
+  'ancient Chinese xianxia manhua panel, traditional hanfu robes and ancient architecture, anime style, very thick bold black ink outlines, heavy dark lineart around every figure, sharp cel shading with hard-edged black shadows, high contrast, vivid saturated colors, glowing highlights, cinematic lighting, shallow depth of field, detailed background, every person with a distinct individual face, varied ages and features, full color, no modern clothing, no suits, no ties, no text, no speech bubbles';
 
 /** Wuxia manhua look: black-and-white ink with screentones, full colour, or modern webtoon. */
 export function comicStyle(color: ArtMode): string {
@@ -174,13 +174,15 @@ export function panelPrompt(panel: ComicPanel, cast: ComicCast, color: ArtMode =
   return prompt;
 }
 
-export type ComicQuality = 'high' | 'balanced' | 'saver';
+export type ComicQuality = 'ultra' | 'high' | 'balanced' | 'saver';
 
 /**
  * Drawing presets. Cloudflare bills FLUX.2 [klein] per 512×512 tile (26 neurons per
  * output tile, 5.4 per input tile), so smaller panels and fewer references cost less.
  */
 export const COMIC_QUALITY: Record<ComicQuality, { width: number; height: number; refs: number; panels: [number, number] }> = {
+  // Qwen-Image's own 4:3 size: small faces in the background get enough pixels.
+  ultra: { width: 1472, height: 1104, refs: 4, panels: [6, 8] },
   high: { width: 1024, height: 768, refs: 4, panels: [6, 8] },
   balanced: { width: 768, height: 576, refs: 3, panels: [4, 6] },
   saver: { width: 640, height: 480, refs: 2, panels: [3, 4] },
@@ -219,7 +221,7 @@ FAITHFULNESS (most important, above every other rule): the picture shows exactly
 Pick paragraphs with something visible happening (an attack, an arrival, a crowd reacting, a technique, an injury, a council), not lines where someone only talks or thinks.
 "scene": 50 to 90 English words in plain sentences, in this order:
 1. Camera: wide shot for groups, battles, arrivals and big places; medium shot for two or three people; close-up only for a single strong reaction; low or high angle when it adds power.
-2. Who is visible: how many people, and for each (or each group) gender, rough age (young man, old man with white beard...), clothing (always ancient Chinese: robes, hanfu, armor, never modern clothes) and position in the frame. Every person must look different from the others: give each one their own face (face shape, eyes, nose), hairstyle, age, build and facial hair, e.g. "a thin young man with a sharp chin", "a stocky bald elder with a grey beard", "a scarred middle-aged man with a topknot". Crowds are "onlookers of different ages, builds and faces".
+2. Who is visible: how many people, and for each (or each group) gender, rough age (young man, old man with white beard...), clothing (always ancient Chinese: robes, hanfu, armor, never modern clothes) and position in the frame. Every person must look different from the others: give each one their own face (face shape, eyes, nose), hairstyle, age, build and facial hair, e.g. "a thin young man with a sharp chin", "a stocky bald elder with a grey beard", "a scarred middle-aged man with a topknot". Crowds are "onlookers of different ages, builds and faces". Keep sharp focus on the main characters; background crowds and distant people are softly out of focus (shallow depth of field), never a wall of detailed faces.
 3. What they are doing right now, as in the text, and their expressions.
 4. Space: turn every distance, height and position in the text into composition. People far apart ("seventy feet apart", "across the square") are small figures on opposite sides of an extreme wide shot with empty space between them, never side by side. People in the sky float high above the ground, seen from below with the crowd's heads in the foreground, never standing on the ground. Someone on a wall, cliff or stage is above the others. Keep who faces whom.
 5. The place, time and light.
@@ -234,7 +236,7 @@ The chapter is given as numbered paragraphs ("[12] ..."). Return JSON with:
   - "paragraph": the number of the paragraph the picture belongs under (usually the key line of dialogue or the action shown).
   - "scene": one English paragraph (40-90 words) describing ONLY what is visible at that moment, written for the image model:
     1. Start with the camera shot and the main subject: who, doing what, with which facial expression and body language (e.g. "Low-angle medium shot of Wang Lin standing on a cliff edge, eyes cold, robe whipping in the wind").
-    2. Then the other characters and how they relate in space; give everyone visibly different faces, ages, builds and hairstyles (never identical clones) (in front of, behind, kneeling before, facing across the courtyard).
+    2. Then the other characters and how they relate in space; give everyone visibly different faces, ages, builds and hairstyles (never identical clones); background crowds softly out of focus (shallow depth of field) (in front of, behind, kneeling before, facing across the courtyard).
     3. Then the setting and atmosphere: place, time of day, weather, light source and mood lighting (candlelight, moonlight through mist, the glow of spiritual energy, sword light, flames).
     Choose the shot like a director: close-up for emotion and revelations, medium shot for dialogue, wide or low-angle shot for power, fights and huge scenery, over-the-shoulder for confrontations. Use concrete, visible details only; no abstract words ("a powerful feeling", "destiny"), no sounds, no thoughts, no names of techniques without saying what they look like. Do not describe the looks of named characters here beyond injuries and clothing changes (their fixed looks are added separately); never ask for written text.
   - "characters": names of the named characters visible in the picture (max 3), exactly as in the cast. Only characters who are really present at that paragraph; do not add the main character or anyone else just because they are important.

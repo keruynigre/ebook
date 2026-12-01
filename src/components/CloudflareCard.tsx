@@ -14,6 +14,7 @@ const AHEAD = [0, 5, 10, 20, 50];
 
 /** Settings card for pictures in the text (drawn on the person's computer). */
 const QUALITIES: { id: ComicQuality; label: string; note: string }[] = [
+  { id: 'ultra', label: 'Çok yüksek', note: '1472×1104; arka plandaki yüzler daha düzgün, ama her resim 2-3 kat uzun sürer.' },
   { id: 'high', label: 'Yüksek', note: '1024×768.' },
   { id: 'balanced', label: 'Dengeli', note: '768×576; telefonda fark çok az.' },
   { id: 'saver', label: 'Tasarruflu', note: '640×480; çizgiler biraz yumuşar.' },
@@ -130,7 +131,7 @@ export function CloudflareCard() {
       )}
 
       <Text style={[ui.text, { marginTop: 6 }]}>Çizim kalitesi</Text>
-      <View style={ui.row}>
+      <View style={[ui.row, { flexWrap: 'wrap' }]}>
         {QUALITIES.map((q) => (
           <Button
             key={q.id}
@@ -138,7 +139,7 @@ export function CloudflareCard() {
             title={q.label}
             variant={settings.comicQuality === q.id ? 'primary' : 'secondary'}
             onPress={() => setSettings({ comicQuality: q.id })}
-            style={{ flex: 1 }}
+            style={{ flexGrow: 1 }}
           />
         ))}
       </View>
