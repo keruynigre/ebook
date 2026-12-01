@@ -32,7 +32,7 @@ export type ComicCast = Record<string, string>;
 export type ArtMode = boolean | 'webtoon';
 
 const WEBTOON_STYLE =
-  'ancient Chinese xianxia manhua panel, traditional hanfu robes and ancient architecture, anime style, very thick bold black ink outlines, heavy dark lineart around every figure, sharp cel shading with hard-edged black shadows, high contrast, vivid saturated colors, glowing highlights, cinematic lighting, shallow depth of field, detailed background, every person with a distinct individual face, varied ages and features, full color, no modern clothing, no suits, no ties, no text, no speech bubbles';
+  'cinematic shallow depth of field, sharp focus only on the main characters in front, background crowd heavily blurred out of focus with soft bokeh, ancient Chinese xianxia manhua panel, traditional hanfu robes and ancient architecture, anime style, very thick bold black ink outlines, heavy dark lineart around the main figures, sharp cel shading with hard-edged black shadows, high contrast, vivid saturated colors, glowing highlights, cinematic lighting, every person with a distinct individual face, a mixed crowd of old and young, fat and thin, bearded and clean-shaven people, full color, no modern clothing, no suits, no ties, no text, no speech bubbles';
 
 /** Wuxia manhua look: black-and-white ink with screentones, full colour, or modern webtoon. */
 export function comicStyle(color: ArtMode): string {
