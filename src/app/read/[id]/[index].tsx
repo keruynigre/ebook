@@ -208,7 +208,7 @@ export default function Reader() {
     if (!illustrate) return;
     // Start after a short stay, so flipping through chapters does not spend the drawing allowance.
     const t = setTimeout(() => {
-      if (getBook(id)?.downloaded.includes(i)) ensureComic(id, i);
+      if (getBook(id)?.downloaded.includes(i)) ensureComic(id, i, true);
       // Computer drawing: also the next chapters, to read them with pictures when the computer is off.
       drawAhead(id, i, getSettings().comicAhead ?? 10);
     }, 3_000);

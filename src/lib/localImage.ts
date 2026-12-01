@@ -139,9 +139,31 @@ export async function drawLocal(
   }
   const json: Record<string, unknown> = { model, prompt: refs.length ? dropRefText(prompt) : prompt, size: sz, response_format: 'b64_json', n: 1 };
   if (seed !== undefined) json.seed = seed;
-  return imageOf(
-    await call(base, key, '/v1/images/generations', { method: 'POST', body: JSON.stringify(json), headers: { 'Content-Type': 'application/json' } }),
-  );
+  const big = size.width * size.height > 1024 * 1024;
+  if (big && tooBig.has(base)) json.size = smaller(size);
+  try {
+    return imageOf(
+      await call(base, key, '/v1/images/generations', { method: 'POST', body: JSON.stringify(json), headers: { 'Content-Type': 'application/json' } }),
+    );
+  } catch (e) {
+    // A size the server refuses fails at once: remember it and draw at most 1024 on the long side.
+    if (!big || json.size !== sz || !(e instanceof CloudflareError) || !/generation failed|size|resolution/i.test(e.message)) throw e;
+    tooBig.add(base);
+    json.size = smaller(size);
+    return imageOf(
+      await call(base, key, '/v1/images/generations', { method: 'POST', body: JSON.stringify(json), headers: { 'Content-Type': 'application/json' } }),
+    );
+  }
+}
+
+/** Servers that refused a picture bigger than one megapixel. */
+const tooBig = new Set<string>();
+
+/** The same shape with the long side 1024 (multiples of 16). */
+export function smaller(size: { width: number; height: number }): string {
+  const k = 1024 / Math.max(size.width, size.height);
+  const r = (x: number) => Math.round((x * k) / 16) * 16;
+  return `${r(size.width)}x${r(size.height)}`;
 }
 
 /** Quick check from the settings screen: is the server there and does it accept the key? */

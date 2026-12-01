@@ -286,7 +286,7 @@ export function redrawPanel(bookId: string, index: number, panel: number) {
   const f = panelFile(bookId, index, panel);
   if (f.exists) f.delete();
   emit();
-  ensureComic(bookId, index);
+  ensureComic(bookId, index, true);
 }
 
 /** Throw away the whole chapter (script and pictures) and start over. */
@@ -294,7 +294,7 @@ export function redoChapter(bookId: string, index: number) {
   const dir = comicDir(bookId, index);
   if (dir.exists) dir.delete();
   emit();
-  ensureComic(bookId, index);
+  ensureComic(bookId, index, true);
 }
 
 // ---- queue --------------------------------------------------------------------
@@ -304,10 +304,17 @@ let working = false;
 let stopFlag = false;
 
 /** Draw this chapter if it is not complete yet (queued behind the one being drawn). */
-export function ensureComic(bookId: string, index: number) {
+export function ensureComic(bookId: string, index: number, first = false) {
   const k = jobKey(bookId, index);
-  if (jobs.get(k)?.running || queue.some((q) => jobKey(q.bookId, q.index) === k)) return;
-  queue.push({ bookId, index });
+  if (jobs.get(k)?.running && !queue.some((q) => jobKey(q.bookId, q.index) === k)) return;
+  const at = queue.findIndex((q) => jobKey(q.bookId, q.index) === k);
+  if (at >= 0) {
+    // Already waiting: a chapter the reader is looking at moves to the front.
+    if (first && at > 0) queue.unshift(...queue.splice(at, 1));
+    return;
+  }
+  if (first) queue.unshift({ bookId, index });
+  else queue.push({ bookId, index });
   if (!jobs.get(k)) setJob(bookId, index, { running: true, done: 0, total: 0, message: 'Sırada' });
   else setJob(bookId, index, { ...jobs.get(k)!, running: true, error: undefined, message: 'Sırada' });
   if (!working) run().catch(() => undefined);
