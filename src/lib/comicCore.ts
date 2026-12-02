@@ -103,6 +103,21 @@ export function mergeCast(known: ComicCast, found: ComicCast): ComicCast {
   return out;
 }
 
+/** "male" / "female" read from a character's look, so the model is told outright. */
+export function genderOf(look: string): 'male' | 'female' | '' {
+  const t = ` ${look.toLowerCase()} `;
+  const f = /\b(female|woman|women|girl|lady|maiden|princess|queen|empress|sister|mother|daughter|wife|she|her)\b/.test(t);
+  const m = /\b(male|man|men|boy|lord|prince|king|emperor|brother|father|son|husband|he|his|beard|bearded)\b/.test(t);
+  if (f && !m) return 'female';
+  if (m && !f) return 'male';
+  // Both: the first word that names one wins ("young woman ... her brother").
+  const fi = t.search(/\b(female|woman|girl|lady|maiden)\b/);
+  const mi = t.search(/\b(male|man|boy)\b/);
+  if (fi >= 0 && (mi < 0 || fi < mi)) return 'female';
+  if (mi >= 0) return 'male';
+  return '';
+}
+
 const lookOf = (cast: ComicCast, name: string) => {
   const n = name.toLowerCase();
   const key = Object.keys(cast).find((k) => k.toLowerCase() === n) ?? Object.keys(cast).find((k) => k.toLowerCase().includes(n) || n.includes(k.toLowerCase()));
@@ -156,7 +171,8 @@ export function panelPrompt(panel: ComicPanel, cast: ComicCast, color: ArtMode =
   const people = panel.characters
     .map((n) => {
       const look = lookOf(cast, n);
-      return look ? `${n}: ${look}` : '';
+      const g = genderOf(look);
+      return look ? `${n} (${g ? `${g}, ` : ''}${look})` : '';
     })
     .filter(Boolean);
   const ref = refText(refs);
@@ -221,7 +237,7 @@ FAITHFULNESS (most important, above every other rule): the picture shows exactly
 Pick paragraphs with something visible happening (an attack, an arrival, a crowd reacting, a technique, an injury, a council), not lines where someone only talks or thinks.
 "scene": 50 to 90 English words in plain sentences, in this order:
 1. Camera: wide shot for groups, battles, arrivals and big places; medium shot for two or three people; close-up only for a single strong reaction; low or high angle when it adds power.
-2. Who is visible: how many people, and for each (or each group) gender, rough age (young man, old man with white beard...), clothing (always ancient Chinese: robes, hanfu, armor, never modern clothes) and position in the frame. Every person must look different from the others: give each one their own face (face shape, eyes, nose), hairstyle, age, build and facial hair, e.g. "a thin young man with a sharp chin", "a stocky bald elder with a grey beard", "a scarred middle-aged man with a topknot". Crowds are "onlookers of different ages, builds and faces". Keep sharp focus on the main characters; background crowds and distant people are softly out of focus (shallow depth of field), never a wall of detailed faces.
+2. Who is visible: start with the count by gender ("two men and one woman"), then for each named person write the name followed by the gender ("Chu Yang, a young man", "Mo Qing Wu, a young woman"), exactly as the novel and the cast say, never guessing from the name; how many people, and for each (or each group) gender, rough age (young man, old man with white beard...), clothing (always ancient Chinese: robes, hanfu, armor, never modern clothes) and position in the frame. Every person must look different from the others: give each one their own face (face shape, eyes, nose), hairstyle, age, build and facial hair, e.g. "a thin young man with a sharp chin", "a stocky bald elder with a grey beard", "a scarred middle-aged man with a topknot". Crowds are "onlookers of different ages, builds and faces". Keep sharp focus on the main characters; background crowds and distant people are softly out of focus (shallow depth of field), never a wall of detailed faces.
 3. What they are doing right now, as in the text, and their expressions.
 4. Space: turn every distance, height and position in the text into composition. People far apart ("seventy feet apart", "across the square") are small figures on opposite sides of an extreme wide shot with empty space between them, never side by side. People in the sky float high above the ground, seen from below with the crowd's heads in the foreground, never standing on the ground. Someone on a wall, cliff or stage is above the others. Keep who faces whom.
 5. The place, time and light.
@@ -235,12 +251,12 @@ The chapter is given as numbered paragraphs ("[12] ..."). Return JSON with:
 - "panels": 4 to 6 pictures for the most important moments, in reading order. Prefer moments where the main character or other important characters (see the list given) speak or face each other: key dialogue, confrontations, revelations, strong emotions, fights, breakthroughs. Do not pick minor characters' small talk or transitions. Spread the pictures over the chapter and vary them (not the same shot twice in a row). For each picture:
   - "paragraph": the number of the paragraph the picture belongs under (usually the key line of dialogue or the action shown).
   - "scene": one English paragraph (40-90 words) describing ONLY what is visible at that moment, written for the image model:
-    1. Start with the camera shot and the main subject: who, doing what, with which facial expression and body language (e.g. "Low-angle medium shot of Wang Lin standing on a cliff edge, eyes cold, robe whipping in the wind").
+    1. Start with the camera shot and the main subject: who (always with the gender, e.g. "Chu Yang, a young man"), doing what, with which facial expression and body language (e.g. "Low-angle medium shot of Wang Lin standing on a cliff edge, eyes cold, robe whipping in the wind").
     2. Then the other characters and how they relate in space; give everyone visibly different faces, ages, builds and hairstyles (never identical clones); background crowds softly out of focus (shallow depth of field) (in front of, behind, kneeling before, facing across the courtyard).
     3. Then the setting and atmosphere: place, time of day, weather, light source and mood lighting (candlelight, moonlight through mist, the glow of spiritual energy, sword light, flames).
     Choose the shot like a director: close-up for emotion and revelations, medium shot for dialogue, wide or low-angle shot for power, fights and huge scenery, over-the-shoulder for confrontations. Use concrete, visible details only; no abstract words ("a powerful feeling", "destiny"), no sounds, no thoughts, no names of techniques without saying what they look like. Do not describe the looks of named characters here beyond injuries and clothing changes (their fixed looks are added separately); never ask for written text.
   - "characters": names of the named characters visible in the picture (max 3), exactly as in the cast. Only characters who are really present at that paragraph; do not add the main character or anyone else just because they are important.
-- "cast": for every named character in "panels" who is NOT in the known cast: {"name", "look"} where "look" is a fixed English visual description (gender, age, build, face, hairstyle, eyes, typical clothing, notable items), 25-45 words, based on the novel and the notes given, written so an artist could draw the same person every time. Do not repeat characters already in the known cast.
+- "cast": for every named character in "panels" who is NOT in the known cast: {"name", "look"} where "look" is a fixed English visual description that STARTS with "male," or "female," (as the novel says; never guess from the name), then age, build, face, hairstyle, eyes, typical clothing, notable items), 25-45 words, based on the novel and the notes given, written so an artist could draw the same person every time. Do not repeat characters already in the known cast.
 Use the same spelling of names everywhere. Answer only with the JSON.`;
 
 export const COMIC_SCHEMA = {

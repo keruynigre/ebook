@@ -37,6 +37,7 @@ import { base64ImageExt, coverPrompt, coverRequest } from '../src/lib/coverCore'
 import { searchParagraphs } from '../src/lib/searchCore';
 import { compareVersions, versionFromTag } from '../src/lib/updateCore';
 import { cardPrompt, castNames, comicRequest, mergeCast, panelPrompt, panelSlots, parseComicScript } from '../src/lib/comicCore';
+import { genderOf } from '../src/lib/comicCore';
 import { aliasesFor, renameCharacter, splitCast, needsProfile, parseProfiles, profileFor, autoChapters, betterName, chapterNeedsWork, isLabel, knownCharacterList, mergeCharacterGroups, clearChapterNotes, displayName, dropTurkishNames, emptyNotebook, findCharacter, isTurkishName, mergeChapterInfo, noteText } from '../src/lib/notebookCore';
 
 const fx = (n: string) => readFileSync(join(__dirname, 'fixtures', n), 'utf8');
@@ -744,7 +745,11 @@ async function test(name: string, fn: () => unknown | Promise<unknown>) {
   const pp = panelPrompt({ paragraph: 1, scene: 'Dutch-angle shot of Chu Yang.', characters: [], bubbles: [] } as any, {}, 'webtoon');
   assert.ok(pp.startsWith('cinematic shallow depth of field') && pp.includes('Chu Yang'));
   const pp2 = panelPrompt({ paragraph: 1, scene: 'wide shot of a hall', characters: ['Chu Yang'], bubbles: [] } as any, { 'Chu Yang': 'young man, long black hair' }, 'webtoon');
-  assert.ok(pp2.includes('Chu Yang: young man, long black hair'));
+  assert.ok(pp2.includes('Chu Yang (male, young man, long black hair)'));
+  assert.equal(genderOf('young woman, long black hair, white robe'), 'female');
+  assert.equal(genderOf('old man with a beard'), 'male');
+  assert.equal(genderOf('female, 20, protects her brother'), 'female');
+  assert.equal(genderOf('tall, black robe'), '');
   assert.ok(comicSystem([4, 6], true).includes('FAITHFULNESS'));
   console.log('ok webtoon');
 }
