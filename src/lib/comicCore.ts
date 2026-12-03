@@ -207,7 +207,7 @@ export const COMIC_QUALITY: Record<ComicQuality, { width: number; height: number
 };
 
 /** Pictures per chapter the user can choose; 0 means "as the quality preset suggests". */
-export const COMIC_COUNTS = [0, 2, 3, 4, 5, 6, 8, 10, 12];
+export const COMIC_COUNTS = [0, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
 
 /** (min, max) pictures per chapter: the chosen count, or the preset's range when `count` is 0. */
 export function panelRange(q: ComicQuality, count = 0): [number, number] {
