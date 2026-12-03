@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Switch, Text, TextInput, View } from 'react-native';
 
 import { normalizeBase, testLocal } from '../lib/localImage';
-import { chooseStyleImage, clearStyleImage, drawAhead, MAX_STYLE, removeStyleImage, resetCharacterCards, styleParts } from '../lib/comic';
+import { chooseStyleImage, clearStyleImage, distinctLooks, drawAhead, MAX_STYLE, removeStyleImage, resetCharacterCards, styleParts } from '../lib/comic';
 import { COMIC_COUNTS, panelRange, type ComicQuality } from '../lib/comicCore';
 import { allBooks } from '../lib/library';
 import { setSettings, useSettings } from '../lib/settings';
@@ -52,6 +52,26 @@ export function CloudflareCard() {
       Alert.alert('Görsel eklenemedi', (e as Error).message);
     } finally {
       setStyleBusy(false);
+    }
+  };
+
+  const [looksBusy, setLooksBusy] = useState(false);
+  const makeDistinct = async () => {
+    const book = allBooks()
+      .filter((b) => b.progress)
+      .sort((a, b) => (b.progress?.updatedAt ?? 0) - (a.progress?.updatedAt ?? 0))[0];
+    if (!book?.progress) {
+      Alert.alert('Önce bir kitap okumaya başla.');
+      return;
+    }
+    setLooksBusy(true);
+    try {
+      const n = await distinctLooks(book.id, book.progress.index);
+      Alert.alert(book.title, n ? `${n} karakterin görünüşü yenilendi. Görmek için bir bölümde “Bölümün resimlerini baştan seç” de.` : 'Değiştirilecek karakter bulunamadı (henüz resimli bölüm yok).');
+    } catch (e) {
+      Alert.alert('Olmadı', (e as Error).message);
+    } finally {
+      setLooksBusy(false);
     }
   };
 
@@ -216,6 +236,13 @@ export function CloudflareCard() {
         )}
         {parts.length > 1 && <Button title="Tümünü kaldır" variant="danger" onPress={clearStyleImage} />}
       </View>
+
+      <Text style={[ui.text, { marginTop: 6 }]}>Karakterleri birbirinden ayır</Text>
+      <Text style={ui.muted}>
+        Ana karakterler birbirine benziyorsa Gemini her birine romana uygun ama farklı bir saç, yüz, yapı, kıyafet rengi ve
+        kendine özgü bir ayrıntı verir (son okunan kitap). Sonraki resimlerde kullanılır; eski resimler değişmez.
+      </Text>
+      <Button title="Görünüşleri ayırt edici yap" variant="secondary" busy={looksBusy} onPress={makeDistinct} />
 
       <Text style={[ui.text, { marginTop: 6 }]}>Karakter kartları</Text>
       <Text style={ui.muted}>

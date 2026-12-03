@@ -281,6 +281,75 @@ export function resetCharacterCards(): number {
   return n;
 }
 
+/**
+ * Rewrites the looks of the book's most important characters so that no two look alike
+ * (same canon facts, but each with their own hair, face, build, colors and a signature detail).
+ * Their portrait cards are dropped so they are drawn again. Returns how many looks changed.
+ */
+export async function distinctLooks(bookId: string, upTo: number): Promise<number> {
+  const book = getBook(bookId);
+  const key = await getGeminiKey();
+  const settings = getSettings();
+  if (!book || !key || !settings.geminiModel) throw new Error('Önce Ayarlar’dan Gemini anahtarı girin.');
+  const cast = await loadCast(bookId);
+  const nb = await loadNotebook(bookId);
+  const seen = (name: string) => {
+    const c = nb.characters.find((x) => x.name.toLowerCase() === name.toLowerCase() || x.aliases.some((a) => a.toLowerCase() === name.toLowerCase()));
+    return c ? c.seenIn.filter((k) => k <= upTo).length : 0;
+  };
+  const people = Object.entries(cast)
+    .filter(([, look]) => !/^\s*(object|item|weapon|treasure)\b/i.test(look))
+    .sort((a, b) => seen(b[0]) - seen(a[0]))
+    .slice(0, 25);
+  if (people.length < 2) return 0;
+  const system = `You are the character designer of a manhua adaptation. Readers complain that the main characters all look the same (same long black hair, same face, same robes).
+Rewrite each character's "look" (English, 30-50 words) so that EVERY character is instantly recognisable and no two share the same combination:
+- keep what the novel says (gender first as "male," or "female,", age, known features, known clothing colors); never change the gender;
+- give each a different hairstyle (topknot, loose shoulder-length, short spiky, high ponytail, braided, shaved sides, grey streak...), a different face (sharp/round/square jaw, narrow/large eyes, thick/thin brows), a different build (slim, broad, towering, wiry, stout), a signature robe color and one signature detail (scar, earring, headband, beard, fan, bandaged hands...);
+- the main character stays the most striking.
+Answer only with JSON {"looks": [{"name", "look"}]} using the names exactly as given.`;
+  const prompt = `Novel: ${book.title}\n\nCharacters (most important first), with their current look:\n${people.map(([n, l]) => `- ${n}: ${l}`).join('\n')}`;
+  const schema = {
+    type: 'OBJECT',
+    properties: { looks: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, look: { type: 'STRING' } }, required: ['name', 'look'] } } },
+    required: ['looks'],
+  };
+  const pool = new ModelPool(settings.geminiModel, settings.geminiModels ?? []);
+  let data: any = null;
+  for (let tries = 0; !data && tries < 8; tries++) {
+    const choice = pool.pick();
+    if (!choice) throw new Error('Gemini’nin bugünkü kullanım hakkı doldu.');
+    if ('waitMs' in choice) {
+      await sleep(Math.min(choice.waitMs, 15_000));
+      continue;
+    }
+    try {
+      data = await generateJson(key, choice.model, system, prompt, schema, '\n\nAnswer format: {"looks": [{"name": string, "look": string}]}');
+    } catch (e) {
+      if (!(e instanceof GeminiError)) throw e;
+      if (e.kind === 'busy' || e.kind === 'rate' || e.kind === 'daily') pool.report(choice.model, e.kind, e.retryAfterMs);
+      else if (e.kind === 'unsupported') pool.report(choice.model, 'daily');
+      else if (e.kind !== 'other') throw e;
+    }
+  }
+  if (!data) throw new Error('Gemini yanıt vermedi, biraz sonra tekrar deneyin.');
+  const next = { ...cast };
+  let n = 0;
+  for (const x of Array.isArray(data?.looks) ? data.looks : []) {
+    const name = typeof x?.name === 'string' ? x.name.trim() : '';
+    const look = typeof x?.look === 'string' ? x.look.trim() : '';
+    if (name in next && look.length > 20) {
+      next[name] = look;
+      n++;
+    }
+  }
+  await comicCastFile(bookId).write(JSON.stringify(next));
+  const cards = new Directory(bookDir(bookId), 'comic', 'cards');
+  if (cards.exists) cards.delete();
+  emit();
+  return n;
+}
+
 /** Delete one panel picture so it is drawn again. */
 export function redrawPanel(bookId: string, index: number, panel: number) {
   const f = panelFile(bookId, index, panel);
