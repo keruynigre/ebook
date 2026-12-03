@@ -105,6 +105,7 @@ export function mergeCast(known: ComicCast, found: ComicCast): ComicCast {
 
 /** "male" / "female" read from a character's look, so the model is told outright. */
 export function genderOf(look: string): 'male' | 'female' | '' {
+  if (/^\s*(object|item|weapon|treasure)\b/i.test(look)) return '';
   const t = ` ${look.toLowerCase()} `;
   const f = /\b(female|woman|women|girl|lady|maiden|princess|queen|empress|sister|mother|daughter|wife|she|her)\b/.test(t);
   const m = /\b(male|man|men|boy|lord|prince|king|emperor|brother|father|son|husband|he|his|beard|bearded)\b/.test(t);
@@ -156,8 +157,9 @@ export function cardPrompt(name: string, look: string, color: ArtMode = false, s
   return [
     styleRef ? 'Draw in the art style of image 0 (style reference only)' : '',
     comicStyle(color),
-    `character reference portrait of ${name}: ${look}`,
-    'upper body, facing the viewer, clear face, plain white background',
+    ...(/^\s*(object|item|weapon|treasure)\b/i.test(look)
+      ? [`reference picture of the item ${name}: ${look}`, 'the whole item centered, clearly visible, plain white background']
+      : [`character reference portrait of ${name}: ${look}`, 'upper body, facing the viewer, clear face, plain white background']),
     NO_TEXT,
   ]
     .filter(Boolean)
@@ -178,7 +180,7 @@ export function panelPrompt(panel: ComicPanel, cast: ComicCast, color: ArtMode =
   const ref = refText(refs);
   // Modern manhua draws without portrait cards, so the looks go in as text; otherwise the model invents generic people.
   if (color === 'webtoon')
-    return [ref, STYLE, panel.scene, people.length ? `characters: ${people.slice(0, 3).join('; ')}` : ''].filter(Boolean).join(', ').slice(0, MAX_PROMPT);
+    return [ref, STYLE, panel.scene, people.length ? `characters: ${people.slice(0, 4).join('; ')}` : ''].filter(Boolean).join(', ').slice(0, MAX_PROMPT);
   const parts = [ref, STYLE, panel.scene, people.length ? `Characters: ${people.join('; ')}` : '', NO_TEXT].filter(Boolean);
   let prompt = parts.join('. ');
   if (prompt.length > MAX_PROMPT) {
@@ -255,8 +257,9 @@ The chapter is given as numbered paragraphs ("[12] ..."). Return JSON with:
     2. Then the other characters and how they relate in space; give everyone visibly different faces, ages, builds and hairstyles (never identical clones); background crowds softly out of focus (shallow depth of field) (in front of, behind, kneeling before, facing across the courtyard).
     3. Then the setting and atmosphere: place, time of day, weather, light source and mood lighting (candlelight, moonlight through mist, the glow of spiritual energy, sword light, flames).
     Choose the shot like a director: close-up for emotion and revelations, medium shot for dialogue, wide or low-angle shot for power, fights and huge scenery, over-the-shoulder for confrontations. Use concrete, visible details only; no abstract words ("a powerful feeling", "destiny"), no sounds, no thoughts, no names of techniques without saying what they look like. Do not describe the looks of named characters here beyond injuries and clothing changes (their fixed looks are added separately); never ask for written text.
-  - "characters": names of the named characters visible in the picture (max 3), exactly as in the cast. Only characters who are really present at that paragraph; do not add the main character or anyone else just because they are important.
-- "cast": for every named character in "panels" who is NOT in the known cast: {"name", "look"} where "look" is a fixed English visual description that STARTS with "male," or "female," (as the novel says; never guess from the name), then age, build, face, hairstyle, eyes, typical clothing, notable items), 25-45 words, based on the novel and the notes given, written so an artist could draw the same person every time. Do not repeat characters already in the known cast.
+  - "characters": names of the named characters visible in the picture (max 3), exactly as in the cast, plus the name of any key named item visible in it (see below). Only characters who are really present at that paragraph; do not add the main character or anyone else just because they are important.
+  Key items: the story's important named weapons and treasures (the main character's special sword, a famous pill furnace, a seal) are kept in the cast like characters, so they look the same in every picture. When one is visible, add its name to "characters" and in "scene" say only its current state (e.g. "the sword, now five of its nine fragments joined, glowing faintly"), not its whole look.
+- "cast": for every named character in "panels" who is NOT in the known cast: {"name", "look"} where "look" is a fixed English visual description that STARTS with "male," or "female," (as the novel says; never guess from the name), then age, build, face, hairstyle, eyes, typical clothing, notable items), 25-45 words, based on the novel and the notes given, written so an artist could draw the same person every time. For a key named item (weapon, treasure) seen for the first time, add it too, with "look" starting with "object," followed by a fixed description of its shape, size, material, colors, markings and glow (e.g. "object, a long straight double-edged sword, dark iron blade with nine thin glowing seams where its fragments join, plain black hilt wrapped in cord"). Do not repeat characters or items already in the known cast.
 Use the same spelling of names everywhere. Answer only with the JSON.`;
 
 export const COMIC_SCHEMA = {

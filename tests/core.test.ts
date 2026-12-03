@@ -750,6 +750,7 @@ async function test(name: string, fn: () => unknown | Promise<unknown>) {
   assert.equal(genderOf('old man with a beard'), 'male');
   assert.equal(genderOf('female, 20, protects her brother'), 'female');
   assert.equal(genderOf('tall, black robe'), '');
+  assert.equal(genderOf('object, a long sword with his name engraved'), '');
   assert.ok(comicSystem([4, 6], true).includes('FAITHFULNESS'));
   console.log('ok webtoon');
 }
