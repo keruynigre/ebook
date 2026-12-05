@@ -102,7 +102,7 @@ export default function Reader() {
   const [showFonts, setShowFonts] = useState(false);
   const [showVoices, setShowVoices] = useState(false);
   const [showChapters, setShowChapters] = useState(false);
-  const [bubble, setBubble] = useState<(BubbleTarget & { para: number }) | null>(null);
+  const [bubble, setBubble] = useState<(BubbleTarget & { para: number; start: number }) | null>(null);
   const narr = useNarration();
   // Paragraph positions inside the scroll content, for auto-scroll and "start here".
   const paraLayout = useRef<{ y: number; h: number }[]>([]);
@@ -337,7 +337,7 @@ export default function Reader() {
   }, [shown, shownLang]);
   const onWord = useCallback((tap: WordTap) => {
     const p = shownRef.current.c?.paragraphs[tap.para] ?? '';
-    setBubble({ word: tap.word, sentence: sentenceAt(p, tap.start), lang: shownRef.current.lang, x: tap.x, y: tap.y, para: tap.para });
+    setBubble({ word: tap.word, sentence: sentenceAt(p, tap.start), lang: shownRef.current.lang, x: tap.x, y: tap.y, para: tap.para, start: tap.start });
   }, []);
   const onParaLayout = useCallback((k: number, e: { nativeEvent: { layout: { y: number; height: number } } }) => {
     paraLayout.current[k] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height };
@@ -689,6 +689,8 @@ export default function Reader() {
                 hlStart={highlightOn && narr.para === k ? narr.start : -1}
                 hlEnd={highlightOn && narr.para === k ? narr.end : -1}
                 hlColor={colors.accent + '66'}
+                selStart={bubble?.para === k ? bubble.start : -1}
+                selColor={colors.accent + 'AA'}
                 onWord={onWord}
                 onLayout={onParaLayout}
               />

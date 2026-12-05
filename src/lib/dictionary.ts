@@ -3,7 +3,7 @@
  * English: Google Translate's free dictionary data (Turkish equivalents by part of speech).
  * Turkish: TDK Güncel Türkçe Sözlük, trying shorter stems for inflected words.
  * Either way Gemini (when a key is saved) explains the word in its sentence as a fallback,
- * and when Gemini cannot (daily allowance used up, no key) Google Translate gives the meaning.
+ * and when Gemini cannot (daily allowance used up, no key) Google Translate gives the meaning; MyMemory is the last resort.
  */
 import { GeminiError, explainWord } from './gemini';
 import { getGeminiKey, getSettings } from './settings';
@@ -20,9 +20,32 @@ async function getJson(url: string): Promise<unknown> {
 /** Google Translate's free dictionary data: English → Turkish, or Turkish → English. */
 async function lookupGoogle(word: string, from: 'en' | 'tr'): Promise<WordMeaning | null> {
   const to = from === 'en' ? 'tr' : 'en';
-  const url =
-    `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&dt=bd&q=` + encodeURIComponent(word);
-  return parseGoogleDictionary(word, await getJson(url));
+  const query = `sl=${from}&tl=${to}&dt=t&dt=bd&q=` + encodeURIComponent(word);
+  // The 'gtx' address often answers 429 (too many requests) on home networks; the Chrome-extension address keeps working.
+  const urls = [
+    'https://clients5.google.com/translate_a/single?client=dict-chrome-ex&' + query,
+    'https://translate.googleapis.com/translate_a/single?client=gtx&' + query,
+  ];
+  let error: unknown = null;
+  for (const url of urls) {
+    try {
+      return parseGoogleDictionary(word, await getJson(url));
+    } catch (e) {
+      error = e;
+    }
+  }
+  throw error;
+}
+
+/** MyMemory's free translation: a last resort when Google and Gemini both fail. */
+async function lookupMyMemory(word: string, from: 'en' | 'tr'): Promise<WordMeaning | null> {
+  const to = from === 'en' ? 'tr' : 'en';
+  const json = (await getJson(`https://api.mymemory.translated.net/get?langpair=${from}|${to}&q=` + encodeURIComponent(word))) as {
+    responseData?: { translatedText?: unknown };
+  };
+  const text = typeof json?.responseData?.translatedText === 'string' ? json.responseData.translatedText.trim() : '';
+  if (!text || text.toLocaleLowerCase(to) === word.toLocaleLowerCase(from)) return null;
+  return { word, translation: text, senses: [], source: 'MyMemory' };
 }
 
 async function lookupTurkish(word: string): Promise<WordMeaning | null> {
@@ -80,6 +103,13 @@ export function lookupWord(word: string, sentence: string, lang: 'tr' | 'en'): P
     if (!found && lang === 'tr') {
       try {
         found = await lookupGoogle(word, 'tr');
+      } catch (e) {
+        error ??= e;
+      }
+    }
+    if (!found) {
+      try {
+        found = await lookupMyMemory(word, lang);
       } catch (e) {
         error ??= e;
       }
