@@ -27,7 +27,7 @@ import {
   synthesize,
 } from '../src/lib/tts/edge';
 import { mp3Duration, trimMp3 } from '../src/lib/tts/mp3';
-import { buildClips, estimateWordTimes, mapToParagraph, wavBytesSeconds, wavSeconds } from '../src/lib/tts/clips';
+import { alignToSilences, buildClips, decodeBase64, estimateWordTimes, locateSegments, mapToParagraph, refineSegments, silences, timesInSegments, wavBytesSeconds, wavSeconds } from '../src/lib/tts/clips';
 import { randomUUID } from 'node:crypto';
 import { secMsGecV2 } from '../src/lib/tts/drm';
 import { parseGoogleDictionary, parseTdk, turkishStems } from '../src/lib/dictionaryParse';
@@ -784,4 +784,41 @@ async function test(name: string, fn: () => unknown | Promise<unknown>) {
   assert.ok(Math.abs(wavSeconds(wav.toString('base64')) - 1) < 0.001);
   assert.ok(Math.abs(wavBytesSeconds(new Uint8Array(wav)) - 1) < 0.001);
   console.log('ok narrator clips');
+}
+
+// ---- follow-along timing from pauses ------------------------------------------------
+{
+  // 24 kHz WAV: speech 0-2 s, pause 2-2.4 s, speech 2.4-3 s, pause to 3.5 s.
+  const rate = 24000;
+  const n = Math.round(rate * 3.5);
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt16LE(16, 34);
+  for (let k = 0; k < n; k++) {
+    const t = k / rate;
+    const loud = t < 2 || (t >= 2.4 && t < 3);
+    wav.writeInt16LE(loud ? Math.round(8000 * Math.sin(k / 3)) : 0, 44 + k * 2);
+  }
+  const bytes = new Uint8Array(wav);
+  assert.deepEqual(decodeBase64(wav.toString('base64')), bytes);
+  const gaps = silences(bytes);
+  assert.equal(gaps.length, 2);
+  assert.ok(Math.abs(gaps[0].s - 2) < 0.05 && Math.abs(gaps[0].e - 2.4) < 0.05);
+  // The text's length would put the sentence end at a different time; the pause wins.
+  const text = 'A short one here. Then a much longer second sentence follows.';
+  const segs = alignToSilences(text, 3.5, gaps);
+  assert.equal(segs.length, 2);
+  assert.ok(Math.abs(segs[0].t1 - 2) < 0.05 && Math.abs(segs[1].t0 - 2.4) < 0.05 && Math.abs(segs[1].t1 - 3) < 0.05);
+  const words = timesInSegments(text, segs);
+  assert.equal(words.length, 11);
+  assert.ok(words[3].t1 <= 2.01 && words[4].t0 >= 2.39);
+  // Server pieces are found in the text and split again at the pauses.
+  const located = locateSegments(text, [{ text, t0: 0, t1: 3.5 }]);
+  assert.deepEqual(located.map((s) => [s.pos, s.end]), [[0, text.length]]);
+  const refined = refineSegments(text, located, gaps);
+  assert.equal(refined.length, 2);
+  assert.ok(Math.abs(refined[1].t0 - 2.4) < 0.05);
+  console.log('ok follow-along timing');
 }

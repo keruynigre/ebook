@@ -17,7 +17,19 @@ import { getGeminiKey, getSettings, setSettings } from '../settings';
 import { loadChapter, loadTranslation } from '../storage';
 import type { ChapterContent } from '../types';
 import { localVoiceBase, speakLocal } from '../localVoice';
-import { buildClips, estimateWordTimes, mapToParagraph, wavBytesSeconds, wavSeconds, type Clip, type SpokenWord } from './clips';
+import {
+  alignToSilences,
+  buildClips,
+  decodeBase64,
+  locateSegments,
+  mapToParagraph,
+  refineSegments,
+  silences,
+  timesInSegments,
+  wavBytesSeconds,
+  type Clip,
+  type SpokenWord,
+} from './clips';
 import { EdgeTtsError, VOICES_URL, locateWords, synthesize, type EdgeDeps, type WsFactory } from './edge';
 import { trimMp3 } from './mp3';
 import { DEFAULT_VOICE, GEMINI_PREFIX, PC_PREFIX, isGeminiVoice, isPcVoice } from './voices';
@@ -221,10 +233,14 @@ function prepare(idx: number): Promise<Prepared> {
       const base = localVoiceBase(s.localTtsUrl, s.localImageUrl);
       try {
         if (!base) throw new Error('bilgisayar adresi yok, Ayarlar > Bilgisayardan sesli okuma');
-        const wav = await speakLocal(base, clip.text, voice.slice(PC_PREFIX.length), lang);
+        const { wav, pieces } = await speakLocal(base, clip.text, voice.slice(PC_PREFIX.length), lang);
         const file = new File(audioDir(), `${g}-${state.chapter}-${idx}.wav`);
         await file.write(wav);
-        return { file, words: toParagraphs(clip, estimateWordTimes(clip.text, wavBytesSeconds(wav))) };
+        const gaps = silences(wav);
+        const segments = pieces.length
+          ? refineSegments(clip.text, locateSegments(clip.text, pieces), gaps)
+          : alignToSilences(clip.text, wavBytesSeconds(wav), gaps);
+        return { file, words: toParagraphs(clip, timesInSegments(clip.text, segments)) };
       } catch (e) {
         fallBack(g, `Bilgisayar sesi kullanılamadı (${(e as Error).message})`);
         return prepareEdge(clip, DEFAULT_VOICE[lang], g, idx);
@@ -239,7 +255,10 @@ function prepare(idx: number): Promise<Prepared> {
     }
     const file = new File(audioDir(), `${g}-${state.chapter}-${idx}.wav`);
     await file.write(res.base64, { encoding: 'base64' });
-    return { file, words: toParagraphs(clip, estimateWordTimes(clip.text, wavSeconds(res.base64))) };
+    // Gemini gives no word times: sentence ends are matched to the pauses heard in the audio.
+    const wav = decodeBase64(res.base64);
+    const segments = alignToSilences(clip.text, wavBytesSeconds(wav), silences(wav));
+    return { file, words: toParagraphs(clip, timesInSegments(clip.text, segments)) };
   })();
   const prom = p;
   prom.then(() => ready.add(prom)).catch(() => cache.delete(idx));

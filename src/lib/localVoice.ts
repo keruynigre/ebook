@@ -4,6 +4,7 @@
  * /v1/audio/speech that returns a WAV file.
  */
 import { normalizeBase } from './localImage';
+import { decodeBase64 } from './tts/clips';
 import { fetchWithTimeout } from './text';
 
 export const LOCAL_TTS_PORT = 8890;
@@ -39,8 +40,27 @@ export async function testLocalVoice(base: string): Promise<{ device: string; vo
   return { device: String(health?.device ?? ''), voices };
 }
 
-/** Speak `text` on the computer; returns the WAV bytes. */
-export async function speakLocal(base: string, text: string, voice: string, lang: 'tr' | 'en'): Promise<Uint8Array> {
+export interface LocalSpeech {
+  wav: Uint8Array;
+  /** When each piece of the text is spoken (from the server; empty on older servers). */
+  pieces: { text: string; t0: number; t1: number }[];
+}
+
+function readPieces(header: string | null): LocalSpeech['pieces'] {
+  if (!header) return [];
+  try {
+    const bytes = decodeBase64(header);
+    let s = '';
+    for (const b of bytes) s += String.fromCharCode(b);
+    const list = JSON.parse(decodeURIComponent(escape(s)));
+    return Array.isArray(list) ? list.filter((p: any) => typeof p?.text === 'string' && Number.isFinite(p?.t0) && Number.isFinite(p?.t1)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Speak `text` on the computer; returns the WAV bytes and the time of each piece. */
+export async function speakLocal(base: string, text: string, voice: string, lang: 'tr' | 'en'): Promise<LocalSpeech> {
   let res: Response;
   let body: ArrayBuffer;
   try {
@@ -66,5 +86,5 @@ export async function speakLocal(base: string, text: string, voice: string, lang
     }
     throw new Error(`Bilgisayardaki ses sunucusu hata verdi: ${message}`);
   }
-  return new Uint8Array(body);
+  return { wav: new Uint8Array(body), pieces: readPieces(res.headers.get('x-ebook-segments')) };
 }
