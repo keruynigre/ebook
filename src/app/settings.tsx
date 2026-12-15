@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
 import { CloudflareCard } from '../components/CloudflareCard';
+import { LocalVoiceCard } from '../components/LocalVoiceCard';
 import { UpdateCard } from '../components/UpdateCard';
 import { Button, Card, ProgressBar, ui } from '../components/ui';
 import { createBackup, restoreBackup, type BackupProgress } from '../lib/backup';
@@ -252,6 +253,8 @@ export default function SettingsScreen() {
       </Card>
 
       <CloudflareCard />
+
+      <LocalVoiceCard />
 
       <Card style={{ gap: 10 }}>
         <Text style={ui.h2}>Yedekleme</Text>

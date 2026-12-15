@@ -50,6 +50,10 @@ export interface ReaderSettings {
   localImageUrl: string;
   /** Unsloth API key (empty when keyless access is on). Only works on the home network. */
   localImageKey: string;
+  /** Chatterbox read-aloud server on the computer; empty = the drawing computer's address on port 8890. */
+  localTtsUrl: string;
+  /** Voices that server offered at the last check. */
+  localTtsVoices: string[];
   /** Comic panels in colour instead of black and white. */
   comicColor: boolean;
   /** 'webtoon': modern colour manhua, tall pictures and dynamic camera angles. */
@@ -99,6 +103,8 @@ const DEFAULTS: ReaderSettings = {
   imageSource: 'local',
   localImageUrl: '',
   localImageKey: '',
+  localTtsUrl: '',
+  localTtsVoices: [],
   comicColor: false,
   comicLook: 'classic',
   illustrate: false,

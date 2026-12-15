@@ -46,7 +46,7 @@ import {
   stopNarration,
   useNarration,
 } from '../../../lib/tts/narrator';
-import { VOICES, voiceName } from '../../../lib/tts/voices';
+import { VOICES, pcVoices, voiceName } from '../../../lib/tts/voices';
 
 const SAVE_EVERY_MS = 1500;
 const LISTEN_ICON = require('../../../../assets/icons/listen.png');
@@ -584,14 +584,14 @@ export default function Reader() {
           <Pressable style={[styles.sheet, { backgroundColor: theme.bg, borderColor: theme.muted }]}>
             <ScrollView>
               <Text style={{ color: theme.muted, fontSize: 12, paddingBottom: 8 }}>
-                Doğal sesler Gemini anahtarınızla çalışır. Anahtar yoksa ya da günlük hak biterse standart ses (Ahmet/Christopher) okur.
+                Doğal sesler Gemini anahtarınızla çalışır; “Bilgisayar” sesleri bilgisayardaki Chatterbox ile (Ayarlar). Ses alınamazsa standart ses (Ahmet/Christopher) okur.
               </Text>
               {(['tr', 'en'] as const).map((lang) => (
                 <View key={lang}>
                   <Text style={[styles.sheetTitle, { color: theme.text, paddingTop: lang === 'en' ? 12 : 0 }]}>
                     {lang === 'tr' ? 'Türkçe metin için ses' : 'İngilizce metin için ses'}
                   </Text>
-                  {VOICES.filter((v) => v.lang === lang).map((v) => {
+                  {[...(settings.localTtsUrl || settings.localImageUrl ? pcVoices(settings.localTtsVoices, lang) : []), ...VOICES.filter((v) => v.lang === lang)].map((v) => {
                     const active = (lang === 'tr' ? settings.ttsVoiceTr : settings.ttsVoiceEn) === v.id;
                     return (
                       <Pressable

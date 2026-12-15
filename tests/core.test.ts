@@ -27,7 +27,7 @@ import {
   synthesize,
 } from '../src/lib/tts/edge';
 import { mp3Duration, trimMp3 } from '../src/lib/tts/mp3';
-import { buildClips, estimateWordTimes, mapToParagraph, wavSeconds } from '../src/lib/tts/clips';
+import { buildClips, estimateWordTimes, mapToParagraph, wavBytesSeconds, wavSeconds } from '../src/lib/tts/clips';
 import { randomUUID } from 'node:crypto';
 import { secMsGecV2 } from '../src/lib/tts/drm';
 import { parseGoogleDictionary, parseTdk, turkishStems } from '../src/lib/dictionaryParse';
@@ -782,5 +782,6 @@ async function test(name: string, fn: () => unknown | Promise<unknown>) {
   wav.writeUInt32LE(24000, 24);
   wav.writeUInt16LE(16, 34);
   assert.ok(Math.abs(wavSeconds(wav.toString('base64')) - 1) < 0.001);
+  assert.ok(Math.abs(wavBytesSeconds(new Uint8Array(wav)) - 1) < 0.001);
   console.log('ok narrator clips');
 }

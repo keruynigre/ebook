@@ -16,10 +16,11 @@ import { GeminiError, TTS_MODELS, speakGemini } from '../gemini';
 import { getGeminiKey, getSettings, setSettings } from '../settings';
 import { loadChapter, loadTranslation } from '../storage';
 import type { ChapterContent } from '../types';
-import { buildClips, estimateWordTimes, mapToParagraph, wavSeconds, type Clip, type SpokenWord } from './clips';
+import { localVoiceBase, speakLocal } from '../localVoice';
+import { buildClips, estimateWordTimes, mapToParagraph, wavBytesSeconds, wavSeconds, type Clip, type SpokenWord } from './clips';
 import { EdgeTtsError, VOICES_URL, locateWords, synthesize, type EdgeDeps, type WsFactory } from './edge';
 import { trimMp3 } from './mp3';
-import { DEFAULT_VOICE, GEMINI_PREFIX, isGeminiVoice } from './voices';
+import { DEFAULT_VOICE, GEMINI_PREFIX, PC_PREFIX, isGeminiVoice, isPcVoice } from './voices';
 
 export type NarrationStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
@@ -45,6 +46,8 @@ interface Prepared {
 /** Gemini clips join paragraphs up to this many characters (fewer requests, steadier voice). */
 const GEMINI_GROUP = 1400;
 const GEMINI_STYLE = 'expressive audiobook narration';
+/** Computer clips are shorter: the first one is ready sooner. */
+const PC_GROUP = 600;
 
 let state: NarrationState = { status: 'idle', bookId: null, chapter: 0, lang: 'en', para: -1, start: -1, end: -1 };
 const listeners = new Set<() => void>();
@@ -178,7 +181,14 @@ function voiceFor(lang: 'tr' | 'en') {
 }
 
 const clipsFor = (c: ChapterContent, lang: 'tr' | 'en', fromPara: number) =>
-  buildClips(c.title, c.paragraphs, isGeminiVoice(voiceFor(lang)) ? GEMINI_GROUP : 0, fromPara);
+  buildClips(c.title, c.paragraphs, isGeminiVoice(voiceFor(lang)) ? GEMINI_GROUP : isPcVoice(voiceFor(lang)) ? PC_GROUP : 0, fromPara);
+
+function fallBack(g: number, why: string) {
+  if (!geminiNotice && g === gen) {
+    geminiNotice = `${why}; standart ses okuyor.`;
+    set({ message: geminiNotice });
+  }
+}
 
 async function prepareEdge(clip: Clip, voice: string, g: number, idx: number): Promise<Prepared> {
   const res = await speak(clip.text, voice);
@@ -206,14 +216,25 @@ function prepare(idx: number): Promise<Prepared> {
   const lang = state.lang;
   const voice = voiceFor(lang);
   p = (async () => {
+    if (isPcVoice(voice)) {
+      const s = getSettings();
+      const base = localVoiceBase(s.localTtsUrl, s.localImageUrl);
+      try {
+        if (!base) throw new Error('bilgisayar adresi yok, Ayarlar > Bilgisayardan sesli okuma');
+        const wav = await speakLocal(base, clip.text, voice.slice(PC_PREFIX.length), lang);
+        const file = new File(audioDir(), `${g}-${state.chapter}-${idx}.wav`);
+        await file.write(wav);
+        return { file, words: toParagraphs(clip, estimateWordTimes(clip.text, wavBytesSeconds(wav))) };
+      } catch (e) {
+        fallBack(g, `Bilgisayar sesi kullanılamadı (${(e as Error).message})`);
+        return prepareEdge(clip, DEFAULT_VOICE[lang], g, idx);
+      }
+    }
     if (!isGeminiVoice(voice)) return prepareEdge(clip, voice, g, idx);
     const res = await speakNatural(clip.text, voice.slice(GEMINI_PREFIX.length));
     if ('error' in res) {
       // Gemini cannot speak now (no key, allowance used up…): the standard voice reads instead.
-      if (!geminiNotice && g === gen) {
-        geminiNotice = `Doğal ses kullanılamadı (${res.error}); standart ses okuyor.`;
-        set({ message: geminiNotice });
-      }
+      fallBack(g, `Doğal ses kullanılamadı (${res.error})`);
       return prepareEdge(clip, DEFAULT_VOICE[lang], g, idx);
     }
     const file = new File(audioDir(), `${g}-${state.chapter}-${idx}.wav`);

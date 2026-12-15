@@ -113,8 +113,15 @@ function decodeHead(base64: string, n: number): number[] {
 /** Length in seconds of a PCM WAV given as base64 (24 kHz 16-bit mono unless the header says otherwise). */
 export function wavSeconds(base64: string): number {
   const pad = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  const bytes = Math.floor((base64.length * 3) / 4) - pad;
-  const h = decodeHead(base64, 36);
+  return wavLength(decodeHead(base64, 36), Math.floor((base64.length * 3) / 4) - pad);
+}
+
+/** Same, for WAV bytes. */
+export function wavBytesSeconds(wav: Uint8Array): number {
+  return wavLength(Array.from(wav.subarray(0, 36)), wav.length);
+}
+
+function wavLength(h: number[], bytes: number): number {
   const riff = h[0] === 0x52 && h[1] === 0x49 && h[2] === 0x46 && h[3] === 0x46;
   const rate = riff ? h[24] | (h[25] << 8) | (h[26] << 16) | (h[27] << 24) : 24000;
   const channels = riff ? h[22] | (h[23] << 8) : 1;

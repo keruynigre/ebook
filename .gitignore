@@ -45,3 +45,8 @@ yarn-error.*
 
 # test output
 tests/out/
+
+# computer read-aloud server
+pc/chatterbox/.venv/
+pc/chatterbox/voices/*
+!pc/chatterbox/voices/README.txt

@@ -23,6 +23,18 @@ const GEMINI: [string, string][] = [
 export const GEMINI_PREFIX = 'gemini:';
 export const isGeminiVoice = (id: string) => id.startsWith(GEMINI_PREFIX);
 
+/** Voices of the Chatterbox server on the person's computer ("pc:default", "pc:<file name>"). */
+export const PC_PREFIX = 'pc:';
+export const isPcVoice = (id: string) => id.startsWith(PC_PREFIX);
+export function pcVoices(names: string[], lang: 'tr' | 'en'): Voice[] {
+  return (names.length ? names : ['default']).map((n) => ({
+    id: PC_PREFIX + n,
+    name: n === 'default' ? 'Bilgisayar' : `Bilgisayar · ${n}`,
+    note: n === 'default' ? 'Chatterbox, hazır ses (sınırsız, bilgisayar açık olmalı)' : 'Chatterbox, kendi kaydınızdan',
+    lang,
+  }));
+}
+
 // Gemini voices first, then the Edge voices (same as the novelvoice Space).
 export const VOICES: Voice[] = [
   ...(['tr', 'en'] as const).flatMap((lang) =>
@@ -42,4 +54,7 @@ export const VOICES: Voice[] = [
 export const DEFAULT_VOICE = { tr: 'tr-TR-AhmetNeural', en: 'en-US-ChristopherNeural' } as const;
 export const DEFAULT_GEMINI_VOICE = GEMINI_PREFIX + 'Charon';
 
-export const voiceName = (id: string) => VOICES.find((v) => v.id === id)?.name ?? id.replace(GEMINI_PREFIX, '');
+export const voiceName = (id: string) =>
+  isPcVoice(id)
+    ? pcVoices([id.slice(PC_PREFIX.length)], 'tr')[0].name
+    : (VOICES.find((v) => v.id === id)?.name ?? id.replace(GEMINI_PREFIX, ''));
