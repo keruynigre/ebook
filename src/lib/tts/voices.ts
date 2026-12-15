@@ -3,10 +3,31 @@ export interface Voice {
   name: string;
   note: string;
   lang: 'tr' | 'en';
+  /** Natural Gemini voice (needs a Gemini key); falls back to an Edge voice. */
+  gemini?: boolean;
 }
 
-// Same voices as the novelvoice Space.
+/** Gemini voices speak every language; the same list is offered for both. */
+const GEMINI: [string, string][] = [
+  ['Charon', 'Erkek, sakin anlatıcı'],
+  ['Algieba', 'Erkek, yumuşak'],
+  ['Sadaltager', 'Erkek, bilge'],
+  ['Algenib', 'Erkek, boğuk, dramatik'],
+  ['Fenrir', 'Erkek, heyecanlı'],
+  ['Kore', 'Kadın, kararlı'],
+  ['Sulafat', 'Kadın, sıcak'],
+  ['Aoede', 'Kadın, ferah'],
+  ['Gacrux', 'Kadın, olgun'],
+];
+
+export const GEMINI_PREFIX = 'gemini:';
+export const isGeminiVoice = (id: string) => id.startsWith(GEMINI_PREFIX);
+
+// Gemini voices first, then the Edge voices (same as the novelvoice Space).
 export const VOICES: Voice[] = [
+  ...(['tr', 'en'] as const).flatMap((lang) =>
+    GEMINI.map(([name, note]) => ({ id: GEMINI_PREFIX + name, name, note: `Doğal (Gemini) · ${note}`, lang, gemini: true })),
+  ),
   { id: 'tr-TR-AhmetNeural', name: 'Ahmet', note: 'Erkek, doğal anlatıcı', lang: 'tr' },
   { id: 'tr-TR-EmelNeural', name: 'Emel', note: 'Kadın, sıcak anlatıcı', lang: 'tr' },
   { id: 'en-US-ChristopherNeural', name: 'Christopher', note: 'Fantastik/aksiyon, dramatik', lang: 'en' },
@@ -17,6 +38,8 @@ export const VOICES: Voice[] = [
   { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew', note: 'Rahat, sohbet havası', lang: 'en' },
 ];
 
+/** Standard (Edge) voices, also used when a Gemini voice cannot speak. */
 export const DEFAULT_VOICE = { tr: 'tr-TR-AhmetNeural', en: 'en-US-ChristopherNeural' } as const;
+export const DEFAULT_GEMINI_VOICE = GEMINI_PREFIX + 'Charon';
 
-export const voiceName = (id: string) => VOICES.find((v) => v.id === id)?.name ?? id;
+export const voiceName = (id: string) => VOICES.find((v) => v.id === id)?.name ?? id.replace(GEMINI_PREFIX, '');

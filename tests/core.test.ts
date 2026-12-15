@@ -27,6 +27,7 @@ import {
   synthesize,
 } from '../src/lib/tts/edge';
 import { mp3Duration, trimMp3 } from '../src/lib/tts/mp3';
+import { buildClips, estimateWordTimes, mapToParagraph, wavSeconds } from '../src/lib/tts/clips';
 import { randomUUID } from 'node:crypto';
 import { secMsGecV2 } from '../src/lib/tts/drm';
 import { parseGoogleDictionary, parseTdk, turkishStems } from '../src/lib/dictionaryParse';
@@ -753,4 +754,33 @@ async function test(name: string, fn: () => unknown | Promise<unknown>) {
   assert.equal(genderOf('object, a long sword with his name engraved'), '');
   assert.ok(comicSystem([4, 6], true).includes('FAITHFULNESS'));
   console.log('ok webtoon');
+}
+
+// ---- narrator clips (Gemini voices) -----------------------------------------------
+{
+  const paras = ['Birinci paragraf.', '***', 'İkinci paragraf burada.', 'Üçüncü.'];
+  const single = buildClips('Bölüm 1', paras);
+  assert.deepEqual(single.map((c) => c.para), [-1, 0, 2, 3]);
+  const grouped = buildClips('Bölüm 1', paras, 1400);
+  assert.equal(grouped.length, 1);
+  assert.deepEqual(grouped[0].parts.map((p) => p.para), [-1, 0, 2, 3]);
+  const at = grouped[0].text.indexOf('burada');
+  assert.deepEqual(mapToParagraph(grouped[0], at, at + 6), { para: 2, start: paras[2].indexOf('burada'), end: paras[2].indexOf('burada') + 6 });
+  // A clip starts at the paragraph reading begins from.
+  const split = buildClips('Bölüm 1', paras, 1400, 2);
+  assert.deepEqual(split.map((c) => c.para), [-1, 2]);
+  // Groups stay under the size limit.
+  const many = buildClips('', Array.from({ length: 30 }, () => 'x'.repeat(100)), 450);
+  assert.ok(many.every((c) => c.text.length <= 450) && many.length === 8);
+  const times = estimateWordTimes('Merhaba dünya. Nasılsın?', 3);
+  assert.equal(times.length, 3);
+  assert.ok(times[0].t0 >= 0 && times[2].t1 <= 3 && times[1].t1 < times[2].t0);
+  // 1 second of 24 kHz 16-bit mono with a RIFF header.
+  const wav = Buffer.alloc(44 + 48000);
+  wav.write('RIFF', 0);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(24000, 24);
+  wav.writeUInt16LE(16, 34);
+  assert.ok(Math.abs(wavSeconds(wav.toString('base64')) - 1) < 0.001);
+  console.log('ok narrator clips');
 }

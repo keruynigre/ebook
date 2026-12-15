@@ -31,6 +31,8 @@ export interface ReaderSettings {
   /** Read-aloud voices (Edge voice ids) for Turkish and English text. */
   ttsVoiceTr: string;
   ttsVoiceEn: string;
+  /** Bumped when the default voices change; older settings are moved to the new defaults once. */
+  ttsVoiceVersion: number;
   /** Read-aloud speed, 1 = normal. */
   ttsRate: number;
   /** Auto-scroll speed level (1–20); pixels per second = level × AUTO_PX. */
@@ -85,8 +87,9 @@ const DEFAULTS: ReaderSettings = {
   translateConcurrency: 1,
   translationPrompt: '',
   hasGeminiKey: false,
-  ttsVoiceTr: 'tr-TR-AhmetNeural',
-  ttsVoiceEn: 'en-US-ChristopherNeural',
+  ttsVoiceTr: 'gemini:Charon',
+  ttsVoiceEn: 'gemini:Charon',
+  ttsVoiceVersion: 2,
   ttsRate: 1,
   autoScrollSpeed: 4,
   checkUpdates: true,
@@ -116,7 +119,9 @@ const file = () => new File(Paths.document, 'settings.json');
 export async function loadSettings(): Promise<void> {
   try {
     const f = file();
-    if (f.exists) settings = { ...DEFAULTS, ...JSON.parse(await f.text()) };
+    if (f.exists) settings = { ...DEFAULTS, ttsVoiceVersion: 1, ...JSON.parse(await f.text()) };
+    // Version 2: natural Gemini voices became the default (Edge stays as the fallback).
+    if (settings.ttsVoiceVersion < 2) settings = { ...settings, ttsVoiceTr: DEFAULTS.ttsVoiceTr, ttsVoiceEn: DEFAULTS.ttsVoiceEn, ttsVoiceVersion: 2 };
   } catch {
     settings = DEFAULTS;
   }

@@ -583,6 +583,9 @@ export default function Reader() {
         <Pressable style={styles.backdrop} onPress={() => setShowVoices(false)}>
           <Pressable style={[styles.sheet, { backgroundColor: theme.bg, borderColor: theme.muted }]}>
             <ScrollView>
+              <Text style={{ color: theme.muted, fontSize: 12, paddingBottom: 8 }}>
+                Doğal sesler Gemini anahtarınızla çalışır. Anahtar yoksa ya da günlük hak biterse standart ses (Ahmet/Christopher) okur.
+              </Text>
               {(['tr', 'en'] as const).map((lang) => (
                 <View key={lang}>
                   <Text style={[styles.sheetTitle, { color: theme.text, paddingTop: lang === 'en' ? 12 : 0 }]}>

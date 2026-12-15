@@ -46,6 +46,8 @@ async function call<T>(key: string, path: string, init?: RequestInit): Promise<T
     body = null;
   }
   if (res.ok) return body as T;
+  // Some endpoints wrap the error in a list.
+  if (Array.isArray(body)) body = body[0];
 
   const message: string = body?.error?.message ?? `HTTP ${res.status}`;
   if (res.status === 400 && /api key/i.test(message)) throw new GeminiError('API anahtarı geçersiz.', 'auth');
@@ -94,6 +96,41 @@ export async function explainWord(key: string, model: string, word: string, sent
   const text: string = (r?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('').trim();
   if (!text) throw new GeminiError('Gemini yanıt vermedi.', 'other');
   return text;
+}
+
+/** Gemini voice models, best first; the next one is tried when one is busy or used up. */
+export const TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+
+/**
+ * Speak `text` with a Gemini voice (Interactions API, v1beta). Returns a WAV
+ * file (24 kHz, 16-bit, mono) as base64. The text is read word for word;
+ * `style` only sets the delivery.
+ * https://ai.google.dev/gemini-api/docs/speech-generation
+ */
+export async function speakGemini(key: string, model: string, text: string, voice: string, style = ''): Promise<string> {
+  const r = await call<any>(key, 'interactions', {
+    method: 'POST',
+    body: JSON.stringify({
+      model,
+      input: [
+        {
+          type: 'user_input',
+          content: [{ type: 'text', text, ...(style ? { annotations: [{ type: 'speech_metadata', style }] } : null) }],
+        },
+      ],
+      response_format: { type: 'audio', mime_type: 'audio/wav' },
+      generation_config: { speech_config: [{ voice }] },
+    }),
+  });
+  let data = '';
+  for (const step of Array.isArray(r?.steps) ? r.steps : []) {
+    for (const c of Array.isArray(step?.content) ? step.content : []) {
+      if (c?.type === 'audio' && typeof c.data === 'string' && c.data) data = c.data;
+    }
+  }
+  if (!data && typeof r?.output_audio?.data === 'string') data = r.output_audio.data;
+  if (!data) throw new GeminiError('Gemini ses döndürmedi.', 'other');
+  return data;
 }
 
 /** Models this key can use for text generation, most suitable first. */

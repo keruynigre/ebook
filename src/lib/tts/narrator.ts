@@ -1,6 +1,6 @@
 /**
- * Read-aloud engine: turns a chapter into clips (title + paragraphs), has the
- * Edge voice service speak them a few clips ahead, plays them one after the
+ * Read-aloud engine: turns a chapter into clips (title + paragraphs), has a
+ * Gemini voice (natural, needs a key) or the Edge voice service speak them a few clips ahead, plays them one after the
  * other and publishes which word is being spoken so the reader can highlight
  * it. Lives outside React so playback continues across screens, into the next
  * chapter and with the screen off (lock-screen media controls keep the app
@@ -12,11 +12,14 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 
 import { getBook, saveProgress } from '../library';
-import { getSettings, setSettings } from '../settings';
+import { GeminiError, TTS_MODELS, speakGemini } from '../gemini';
+import { getGeminiKey, getSettings, setSettings } from '../settings';
 import { loadChapter, loadTranslation } from '../storage';
 import type { ChapterContent } from '../types';
-import { EdgeTtsError, VOICES_URL, locateWords, splitForSpeech, synthesize, type EdgeDeps, type WsFactory } from './edge';
+import { buildClips, estimateWordTimes, mapToParagraph, wavSeconds, type Clip, type SpokenWord } from './clips';
+import { EdgeTtsError, VOICES_URL, locateWords, synthesize, type EdgeDeps, type WsFactory } from './edge';
 import { trimMp3 } from './mp3';
+import { DEFAULT_VOICE, GEMINI_PREFIX, isGeminiVoice } from './voices';
 
 export type NarrationStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
@@ -34,15 +37,14 @@ export interface NarrationState {
   message?: string;
 }
 
-interface Clip {
-  para: number;
-  offset: number;
-  text: string;
-}
 interface Prepared {
   file: File;
-  words: { start: number; end: number; t0: number; t1: number }[];
+  words: SpokenWord[];
 }
+
+/** Gemini clips join paragraphs up to this many characters (fewer requests, steadier voice). */
+const GEMINI_GROUP = 1400;
+const GEMINI_STYLE = 'expressive audiobook narration';
 
 let state: NarrationState = { status: 'idle', bookId: null, chapter: 0, lang: 'en', para: -1, start: -1, end: -1 };
 const listeners = new Set<() => void>();
@@ -108,6 +110,39 @@ async function speak(text: string, voice: string) {
   }
 }
 
+// Gemini models resting after a "used up" / "too many requests" answer, until this time.
+const geminiRest = new Map<string, number>();
+/** Shown in the player bar while the standard voice stands in for the natural one. */
+let geminiNotice: string | undefined;
+
+/** Speak with Gemini, trying the next model when one is busy or used up. Null when Gemini cannot be used now. */
+async function speakNatural(text: string, voice: string): Promise<{ base64: string } | { error: string }> {
+  const key = await getGeminiKey().catch(() => null);
+  if (!key) return { error: 'Gemini anahtarı yok' };
+  let last = 'Gemini sesi alınamadı';
+  for (const model of TTS_MODELS) {
+    if ((geminiRest.get(model) ?? 0) > Date.now()) continue;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return { base64: await speakGemini(key, model, text, voice, GEMINI_STYLE) };
+      } catch (e) {
+        const err = e as GeminiError;
+        last = err.message;
+        if (err.kind === 'auth') return { error: err.message };
+        if (err.kind === 'daily') geminiRest.set(model, Date.now() + 60 * 60_000);
+        else if (err.kind === 'rate' && attempt === 0 && (err.retryAfterMs ?? 0) <= 20_000) {
+          await new Promise((r) => setTimeout(r, err.retryAfterMs ?? 8000));
+          continue;
+        } else if (err.kind === 'rate') geminiRest.set(model, Date.now() + 2 * 60_000);
+        else if (err.kind === 'unsupported') geminiRest.set(model, Date.now() + 24 * 60 * 60_000);
+        else if (err.kind === 'busy' && attempt === 0) continue;
+        break;
+      }
+    }
+  }
+  return { error: last };
+}
+
 // ---- player ----------------------------------------------------------------
 
 let player: AudioPlayer | null = null;
@@ -142,13 +177,24 @@ function voiceFor(lang: 'tr' | 'en') {
   return lang === 'tr' ? s.ttsVoiceTr : s.ttsVoiceEn;
 }
 
-function buildClips(c: ChapterContent): Clip[] {
-  const out: Clip[] = [];
-  if (c.title.trim()) out.push({ para: -1, offset: 0, text: c.title });
-  c.paragraphs.forEach((p, k) => {
-    if (!/[\p{L}\p{N}]/u.test(p)) return; // scene breaks like "***"
-    for (const [offset, text] of splitForSpeech(p)) out.push({ para: k, offset, text });
-  });
+const clipsFor = (c: ChapterContent, lang: 'tr' | 'en', fromPara: number) =>
+  buildClips(c.title, c.paragraphs, isGeminiVoice(voiceFor(lang)) ? GEMINI_GROUP : 0, fromPara);
+
+async function prepareEdge(clip: Clip, voice: string, g: number, idx: number): Promise<Prepared> {
+  const res = await speak(clip.text, voice);
+  const last = res.words.length ? res.words[res.words.length - 1].end : 0;
+  const audio = last > 0 ? trimMp3(res.audio, last + 0.35) : res.audio;
+  const file = new File(audioDir(), `${g}-${state.chapter}-${idx}.mp3`);
+  await file.write(audio);
+  return { file, words: toParagraphs(clip, locateWords(clip.text, res.words)) };
+}
+
+function toParagraphs(clip: Clip, words: { start: number; end: number; t0: number; t1: number }[]): SpokenWord[] {
+  const out: SpokenWord[] = [];
+  for (const w of words) {
+    const at = mapToParagraph(clip, w.start, w.end);
+    if (at) out.push({ ...at, t0: w.t0, t1: w.t1 });
+  }
   return out;
 }
 
@@ -157,19 +203,22 @@ function prepare(idx: number): Promise<Prepared> {
   if (p) return p;
   const clip = clips[idx];
   const g = gen;
-  const voice = voiceFor(state.lang);
+  const lang = state.lang;
+  const voice = voiceFor(lang);
   p = (async () => {
-    const res = await speak(clip.text, voice);
-    const last = res.words.length ? res.words[res.words.length - 1].end : 0;
-    const audio = last > 0 ? trimMp3(res.audio, last + 0.35) : res.audio;
-    const file = new File(audioDir(), `${g}-${state.chapter}-${idx}.mp3`);
-    await file.write(audio);
-    const words = locateWords(clip.text, res.words).map((w) => ({
-      ...w,
-      start: w.start + clip.offset,
-      end: w.end + clip.offset,
-    }));
-    return { file, words };
+    if (!isGeminiVoice(voice)) return prepareEdge(clip, voice, g, idx);
+    const res = await speakNatural(clip.text, voice.slice(GEMINI_PREFIX.length));
+    if ('error' in res) {
+      // Gemini cannot speak now (no key, allowance used up…): the standard voice reads instead.
+      if (!geminiNotice && g === gen) {
+        geminiNotice = `Doğal ses kullanılamadı (${res.error}); standart ses okuyor.`;
+        set({ message: geminiNotice });
+      }
+      return prepareEdge(clip, DEFAULT_VOICE[lang], g, idx);
+    }
+    const file = new File(audioDir(), `${g}-${state.chapter}-${idx}.wav`);
+    await file.write(res.base64, { encoding: 'base64' });
+    return { file, words: toParagraphs(clip, estimateWordTimes(clip.text, wavSeconds(res.base64))) };
   })();
   const prom = p;
   prom.then(() => ready.add(prom)).catch(() => cache.delete(idx));
@@ -216,7 +265,7 @@ async function playClip(g: number, idx: number): Promise<void> {
   p.replace({ uri: prep.file.uri });
   p.setPlaybackRate(getSettings().ttsRate);
   if (!wantPaused) p.play();
-  set({ status: wantPaused ? 'paused' : 'playing', message: undefined });
+  set({ status: wantPaused ? 'paused' : 'playing', message: geminiNotice });
   for (let k = idx + 1; k <= idx + 2 && k < clips.length; k++) prepare(k).catch(() => undefined);
   if (prev && prev.idx !== idx) {
     cache.delete(prev.idx);
@@ -252,7 +301,8 @@ function onStatus(s: AudioStatus) {
   const word = cur.prep.words[w];
   const start = word ? word.start : -1;
   const end = word ? word.end : -1;
-  if (start !== state.start || end !== state.end) set({ start, end });
+  const para = word ? word.para : state.para;
+  if (start !== state.start || end !== state.end || para !== state.para) set({ para, start, end });
 }
 
 async function loadFor(bookId: string, k: number): Promise<{ c: ChapterContent; lang: 'tr' | 'en' } | null> {
@@ -311,8 +361,9 @@ function begin(c: ChapterContent, lang: 'tr' | 'en', bookId: string, chapter: nu
   clearAudio();
   current = null;
   content = c;
-  clips = buildClips(c);
+  geminiNotice = undefined;
   set({ bookId, chapter, lang, para: fromPara, start: -1, end: -1, message: undefined });
+  clips = clipsFor(c, lang, fromPara);
   lockScreen(true);
   let idx = clips.findIndex((x) => x.para >= fromPara);
   if (idx < 0) idx = clips.length;
@@ -332,10 +383,15 @@ export function startNarration(bookId: string, chapter: number, c: ChapterConten
 export function narrateFrom(para: number) {
   if (!content || !state.bookId) return;
   wantPaused = false;
-  const idx = clips.findIndex((x) => x.para >= para);
   gen++;
   current = null;
   player?.pause();
+  // Joined (Gemini) clips: when the paragraph sits inside a clip, split the clips again so reading starts right there.
+  if (!clips.some((x) => x.para === para) && clips.some((x) => x.parts.length > 1)) {
+    clearAudio();
+    clips = clipsFor(content, state.lang, para);
+  }
+  const idx = clips.findIndex((x) => x.para >= para);
   // Clips already fetched stay valid; renumber them under the new generation.
   const kept = cache;
   cache = new Map();
@@ -355,13 +411,17 @@ export function restartNarration() {
   current = null;
   player?.pause();
   wantPaused = false;
+  geminiNotice = undefined;
+  set({ message: undefined });
+  // The voice may have changed between standard and natural: the clips are cut differently.
+  clips = clipsFor(content, state.lang, para);
   const idx = clips.findIndex((x) => x.para >= para);
   playClip(gen, idx < 0 ? clips.length : idx).catch(() => undefined);
 }
 
 export function skipParagraph(delta: 1 | -1) {
   if (!content) return;
-  const paras = [...new Set(clips.map((c) => c.para))];
+  const paras = [...new Set(clips.flatMap((c) => c.parts.map((p) => p.para)))];
   const at = paras.indexOf(state.para);
   const target = paras[Math.max(0, Math.min(paras.length - 1, (at < 0 ? 0 : at) + delta))];
   if (target !== undefined) narrateFrom(target);
