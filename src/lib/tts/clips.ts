@@ -336,3 +336,16 @@ export function refineSegments(text: string, segments: Segment[], gaps: { s: num
   }
   return out;
 }
+
+/** Whole sentences as the highlighted unit (word times would only be guesses here). */
+export function sentenceSpans(text: string, segments: Segment[]): { start: number; end: number; t0: number; t1: number }[] {
+  const out: { start: number; end: number; t0: number; t1: number }[] = [];
+  for (const s of segments) {
+    const piece = text.slice(s.pos, s.end);
+    const lead = piece.length - piece.trimStart().length;
+    const trimmed = piece.trim();
+    if (!trimmed) continue;
+    out.push({ start: s.pos + lead, end: s.pos + lead + trimmed.length, t0: s.t0, t1: s.t1 });
+  }
+  return out;
+}

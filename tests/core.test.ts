@@ -27,7 +27,7 @@ import {
   synthesize,
 } from '../src/lib/tts/edge';
 import { mp3Duration, trimMp3 } from '../src/lib/tts/mp3';
-import { alignToSilences, buildClips, decodeBase64, estimateWordTimes, locateSegments, mapToParagraph, refineSegments, silences, timesInSegments, wavBytesSeconds, wavSeconds } from '../src/lib/tts/clips';
+import { alignToSilences, buildClips, decodeBase64, estimateWordTimes, locateSegments, mapToParagraph, refineSegments, sentenceSpans, silences, timesInSegments, wavBytesSeconds, wavSeconds } from '../src/lib/tts/clips';
 import { randomUUID } from 'node:crypto';
 import { secMsGecV2 } from '../src/lib/tts/drm';
 import { parseGoogleDictionary, parseTdk, turkishStems } from '../src/lib/dictionaryParse';
@@ -820,5 +820,7 @@ async function test(name: string, fn: () => unknown | Promise<unknown>) {
   const refined = refineSegments(text, located, gaps);
   assert.equal(refined.length, 2);
   assert.ok(Math.abs(refined[1].t0 - 2.4) < 0.05);
+  const spans = sentenceSpans(text, refined);
+  assert.deepEqual(spans.map((s) => text.slice(s.start, s.end)), ['A short one here.', 'Then a much longer second sentence follows.']);
   console.log('ok follow-along timing');
 }

@@ -25,7 +25,7 @@ import {
   mapToParagraph,
   refineSegments,
   silences,
-  timesInSegments,
+  sentenceSpans,
   wavBytesSeconds,
   type Clip,
   type SpokenWord,
@@ -240,7 +240,7 @@ function prepare(idx: number): Promise<Prepared> {
         const segments = pieces.length
           ? refineSegments(clip.text, locateSegments(clip.text, pieces), gaps)
           : alignToSilences(clip.text, wavBytesSeconds(wav), gaps);
-        return { file, words: toParagraphs(clip, timesInSegments(clip.text, segments)) };
+        return { file, words: toParagraphs(clip, sentenceSpans(clip.text, segments)) };
       } catch (e) {
         fallBack(g, `Bilgisayar sesi kullanılamadı (${(e as Error).message})`);
         return prepareEdge(clip, DEFAULT_VOICE[lang], g, idx);
@@ -258,7 +258,7 @@ function prepare(idx: number): Promise<Prepared> {
     // Gemini gives no word times: sentence ends are matched to the pauses heard in the audio.
     const wav = decodeBase64(res.base64);
     const segments = alignToSilences(clip.text, wavBytesSeconds(wav), silences(wav));
-    return { file, words: toParagraphs(clip, timesInSegments(clip.text, segments)) };
+    return { file, words: toParagraphs(clip, sentenceSpans(clip.text, segments)) };
   })();
   const prom = p;
   prom.then(() => ready.add(prom)).catch(() => cache.delete(idx));

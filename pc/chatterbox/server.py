@@ -34,6 +34,8 @@ VOICES = HERE / "voices"
 PORT = int(os.environ.get("EBOOK_TTS_PORT", "8890"))
 # One request produces at most ~40 s of speech: longer text is spoken sentence by sentence.
 MAX_CHUNK = 260
+# Sentences shorter than this ("Evet.") are spoken together with the next one.
+MIN_PIECE = 30
 AUDIO_EXT = {".wav", ".mp3", ".flac", ".ogg", ".m4a"}
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -64,14 +66,15 @@ def use_voice(name: str) -> None:
 
 
 def chunks(text: str) -> list:
-    """Paragraphs, then sentences, then words: pieces of at most MAX_CHUNK characters."""
+    """One piece per sentence (very short ones join the next), long sentences cut at commas:
+    the phone gets the exact time of each sentence for its follow-along highlight."""
     out = []
     for para in re.split(r"\n\s*\n", text):
         para = " ".join(para.split())
         if not para:
             continue
         piece = ""
-        for sent in re.split(r"(?<=[.!?…])[\"”’»)]*\s+", para):
+        for sent in re.split(r"(?:(?<=[.!?…])|(?<=[.!?…][\"”’»)]))\s+", para):
             while len(sent) > MAX_CHUNK:
                 cut = sent.rfind(",", 0, MAX_CHUNK)
                 if cut < MAX_CHUNK // 3:
@@ -83,7 +86,7 @@ def chunks(text: str) -> list:
                     piece = ""
                 out.append((sent[: cut + 1].strip(), False))
                 sent = sent[cut + 1 :].strip()
-            if piece and len(piece) + 1 + len(sent) > MAX_CHUNK:
+            if piece and (len(piece) >= MIN_PIECE or len(piece) + 1 + len(sent) > MAX_CHUNK):
                 out.append((piece, False))
                 piece = ""
             piece = f"{piece} {sent}".strip()
